@@ -154,13 +154,11 @@ function formatPlayerLastGames(games, playerId) {
 
 function getPlayerLastGames(database, playerId, now = Math.floor(Date.now() / 1000)) {
   const id = String(playerId);
-  const cutoff = now - 45 * 86400;
   const rows = database
     .prepare(
       `SELECT match_id, winner, created_at, map_name, status, blue_ids, red_ids
        FROM matches
        WHERE status = 'completed'
-         AND created_at >= ?
          AND EXISTS (
            SELECT 1
            FROM rating_changes rc
@@ -174,7 +172,7 @@ function getPlayerLastGames(database, playerId, now = Math.floor(Date.now() / 10
        ORDER BY created_at DESC
        LIMIT 10`
     )
-    .all(cutoff, id, id, id);
+    .all(id, id, id);
 
   const mvpMatches = new Set();
   try {
@@ -212,6 +210,11 @@ function getPlayerLastGames(database, playerId, now = Math.floor(Date.now() / 10
     ...row,
     state: getPlayerGameState(row, id, mvpMatches.has(String(row.match_id))),
   }));
+}
+
+function isPlayerActive(games, now = Math.floor(Date.now() / 1000)) {
+  const newestGame = games[0];
+  return Boolean(newestGame && Number(newestGame.created_at) >= now - 30 * 86400);
 }
 
 /* ─────────── register ─────────── */
@@ -253,9 +256,10 @@ function register(reg, deps = {}) {
 
     try {
       const database = deps.elo?.db || getElo().db;
-      const games = getPlayerLastGames(database, target.id);
-      if (!games.length) {
-        return message.channel.send(`No completed games in the last 45 days for <@${target.id}>.`);
+      const now = Math.floor(Date.now() / 1000);
+      const games = getPlayerLastGames(database, target.id, now);
+      if (!isPlayerActive(games, now)) {
+        return message.channel.send(`No completed games in the last 30 days for <@${target.id}> — currently inactive.`);
       }
 
       await message.channel.send(formatPlayerLastGames(games, target.id));
@@ -286,4 +290,5 @@ module.exports = {
   getPlayerGameRecord,
   formatPlayerLastGames,
   getPlayerLastGames,
+  isPlayerActive,
 };
