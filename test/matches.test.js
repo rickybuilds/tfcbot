@@ -52,13 +52,13 @@ test("player last games use website canonical MVPs instead of preserved round MV
     assert.match(formatPlayerLastGames(games, playerId), /Last 10:/);
     assert.match(formatPlayerLastGames(games, playerId), /W-L-T\(6-3-1\)/);
 
-    const ghostyOutput = formatPlayerLastGames(
+    const ghostOutput = formatPlayerLastGames(
       games,
       "1096314509565640724",
-      "<:ghosty:123456789012345678>"
+      "<:ghost:123456789012345678>"
     );
-    assert.equal(ghostyOutput.match(/<:ghosty:123456789012345678>/g)?.length, 10);
-    assert.match(ghostyOutput, /W-L-T\(6-3-1\)/);
+    assert.equal(ghostOutput.match(/<:ghost:123456789012345678>/g)?.length, 10);
+    assert.match(ghostOutput, /W-L-T\(6-3-1\)/);
   } finally {
     db.close();
   }
