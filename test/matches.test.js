@@ -3,7 +3,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const Database = require("better-sqlite3");
-const { getPlayerLastGames } = require("../commands/matches");
+const {
+  getPlayerLastGames,
+  isPlayerActive,
+  formatPlayerLastGames,
+} = require("../commands/matches");
 
 test("player last games use website canonical MVPs instead of preserved round MVPs", () => {
   const db = new Database(":memory:");
@@ -43,7 +47,10 @@ test("player last games use website canonical MVPs instead of preserved round MV
   db.prepare("INSERT INTO match_round_mvps VALUES (?, ?, ?)").run("GAME_7", steamId, steamId);
 
   try {
-    assert.deepEqual(getPlayerLastGames(db, playerId, now).map(game => game.state), expected);
+    const games = getPlayerLastGames(db, playerId, now);
+    assert.deepEqual(games.map(game => game.state), expected);
+    assert.match(formatPlayerLastGames(games, playerId), /Last 10:/);
+    assert.match(formatPlayerLastGames(games, playerId), /W-L-T\(6-3-1\)/);
   } finally {
     db.close();
   }
@@ -96,17 +103,22 @@ test("player last games ignore completed roster-only matches", () => {
   db.prepare("INSERT INTO rating_changes VALUES (?, ?)").run("VALID_WIN", playerId);
 
   const now = 5000000;
-  const cutoff = now - 45 * 86400;
+  const cutoff = now - 30 * 86400;
   db.prepare("UPDATE matches SET created_at = ? WHERE match_id = ?").run(now, "ROSTER_ONLY_LOSS");
   db.prepare("UPDATE matches SET created_at = ? WHERE match_id = ?").run(cutoff, "VALID_WIN");
-  insertMatch.run("EXPIRED_WIN", "RED", cutoff - 1, "old_map", "completed", "[]", JSON.stringify([playerId]));
-  db.prepare("INSERT INTO rating_changes VALUES (?, ?)").run("EXPIRED_WIN", playerId);
+  insertMatch.run("HISTORIC_WIN", "RED", cutoff - 60 * 86400, "old_map", "completed", "[]", JSON.stringify([playerId]));
+  db.prepare("INSERT INTO rating_changes VALUES (?, ?)").run("HISTORIC_WIN", playerId);
 
   try {
     const games = getPlayerLastGames(db, playerId, now);
-    assert.deepEqual(games.map(game => game.match_id), ["VALID_WIN"]);
+    assert.deepEqual(games.map(game => game.match_id), ["VALID_WIN", "HISTORIC_WIN"]);
     assert.equal(games[0].state, "win");
-    assert.deepEqual(getPlayerLastGames(db, playerId, now + 1), []);
+    assert.equal(isPlayerActive(games, now), true);
+    assert.equal(isPlayerActive(games, now + 1), false);
+    assert.deepEqual(
+      getPlayerLastGames(db, playerId, now + 1).map(game => game.match_id),
+      ["VALID_WIN", "HISTORIC_WIN"]
+    );
   } finally {
     db.close();
   }
