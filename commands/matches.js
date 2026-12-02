@@ -107,6 +107,7 @@ const PLAYER_GAME_INDICATORS = Object.freeze({
   loss: { emoji: "🔴" },
   loss_mvp: { emoji: "<a:angryfacediscord:1565019962437804132>" },
 });
+const GHOSTY_PLAYER_ID = "1096314509565640724";
 
 function parseIds(value) {
   try {
@@ -144,9 +145,10 @@ function getPlayerGameRecord(games) {
   return `${record.win}-${record.loss}-${record.tie}`;
 }
 
-function formatPlayerLastGames(games, playerId) {
+function formatPlayerLastGames(games, playerId, ghostyEmoji = ":ghosty:") {
+  const showGhosty = String(playerId) === GHOSTY_PLAYER_ID;
   const indicators = games
-    .map(game => getPlayerGameButtonSpec(game.state).emoji)
+    .map(game => showGhosty ? ghostyEmoji : getPlayerGameButtonSpec(game.state).emoji)
     .join(" ");
   const profileUrl = `https://nonamepickup.servehalflife.com/player.html?id=${encodeURIComponent(playerId)}`;
   return `Last ${games.length}: ${indicators} [W-L-T(${getPlayerGameRecord(games)})](<${profileUrl}>)`;
@@ -262,7 +264,12 @@ function register(reg, deps = {}) {
         return message.channel.send(`No completed games in the last 30 days for <@${target.id}> — currently inactive.`);
       }
 
-      await message.channel.send(formatPlayerLastGames(games, target.id));
+      const isGhostyEmoji = emoji => emoji.name?.toLowerCase() === "ghosty";
+      const ghostyEmoji = (
+        message.guild?.emojis?.cache?.find(isGhostyEmoji) ||
+        message.client?.emojis?.cache?.find(isGhostyEmoji)
+      )?.toString();
+      await message.channel.send(formatPlayerLastGames(games, target.id, ghostyEmoji));
     } catch (e) {
       console.error("[lastplayer]", e);
       await message.channel.send("Error fetching player games.");
