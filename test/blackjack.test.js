@@ -4,10 +4,16 @@ const {PredictionStore}=require('../predictions/store');const {PointGames}=requi
 const setup=t=>{const db=new Database(':memory:');t.after(()=>db.close());const store=new PredictionStore(db);let n=0;return {db,store,games:new PointGames(store,{randomInt:max=>{n++;return 0;}}),ctx:(id,now=1000,actorId='a')=>({operationKey:id,actorId,now})};};
 function sequence(t,draws){const x=setup(t);let i=0;x.games.randomInt=max=>{const n=draws[i++]??0;return Math.min(n,max-1);};return x;}
 function shoe(games,roundId,ranks){games.store.db.prepare('UPDATE point_blackjack_rounds SET shoe=?,shoe_pos=0 WHERE id=?').run(JSON.stringify(ranks.map((rank,i)=>({rank,suit:['♠','♥','♦','♣'][i%4]}))),roundId);}
-test('blackjack stake is escrowed, seat collision is rejected, and accounting balances',t=>{
+test('blackjack seat collisions skip occupied seats and wrap around with one wager',t=>{
  const {store,games,ctx}=sequence(t,Array(52).fill(0));const r=games.blackjackOpen({guildId:'g',channelId:'c',context:ctx('open')});
  games.blackjackJoin({roundId:r.id,guildId:'g',channelId:'c',userId:'a',seat:1,stake:500,context:ctx('join')});
- assert.equal(store.account('a').balance,500);assert.throws(()=>games.blackjackJoin({roundId:r.id,guildId:'g',channelId:'c',userId:'b',seat:1,stake:10,context:ctx('collision',1001,'b')}),/taken/i);
+ assert.equal(store.account('a').balance,500);
+ games.blackjackJoin({roundId:r.id,guildId:'g',channelId:'c',userId:'c',seat:5,stake:10,context:ctx('join-last',1001,'c')});
+ const collision={roundId:r.id,guildId:'g',channelId:'c',userId:'b',seat:5,stake:10,context:ctx('collision',1002,'b')};
+ const joined=games.blackjackJoin(collision);
+ assert.deepEqual(joined.seats.map(s=>[s.seat,s.user_id]),[[1,'a'],[2,'b'],[5,'c']]);
+ assert.deepEqual(games.blackjackJoin(collision),joined);
+ assert.equal(store.account('b').balance,990);
  assert.equal(store.assertAccounting(),true);
 });
 test('blackjack natural pays 3:2 and settles ledger once',t=>{
