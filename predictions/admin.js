@@ -37,6 +37,7 @@ function reviewedCorrection(service,p) {
   return {m,row};
 }
 function signature(service,p) {
+  if(p.action==="resolvebulk")return JSON.stringify(p.items.map(item=>signature(service,item)));
   if(p.action==="adjust")return JSON.stringify(service.store.account(p.target)||null);
   if(["pause","resume"].includes(p.action))return service.store.metadata("paused","0");
   const m=service.store.latest(p.target);
@@ -49,7 +50,8 @@ function signature(service,p) {
 function officialIfAvailable(service,id) {return service.db.prepare("SELECT 1 FROM sqlite_master WHERE name='matches'").get()?official(service,id):null;}
 function parse(service,args) {
   const [action,target,third,...rest]=args;
-  if(!["void","settle","correct","adjust","pause","resume","retain"].includes(action))throw new Error("Use !pred house/unresolved/status/audit/void/settle/correct/adjust/pause/resume/retain");
+  if(action==="resolvebulk")return parseBulk(service,args);
+  if(!["void","settle","correct","adjust","pause","resume","retain"].includes(action))throw new Error("Use !pred house/unresolved/status/audit/void/settle/correct/resolvebulk/adjust/pause/resume/retain");
   const p={action,target};
   if(action==="adjust"){
     p.target=String(target||"").replace(/^<@!?(\d+)>$/,"$1");
@@ -69,6 +71,37 @@ function parse(service,args) {
   if(action==="correct"&&!service.store.latest(target).settlement_version)throw new Error("No previous settlement; use !pred settle for a reviewed completed game");
   if(action==="retain"&&!service.store.latest(target).settlement_version)throw new Error("Only settled history can be retained for deletion; void unresolved markets first");
   return p;
+}
+function parseBulk(service,args) {
+  const target=args[1],reason=args.slice(2).join(" ").trim();
+  if(!target||!reason)throw new Error("Use !pred resolvebulk <all|matchId,matchId,...> <reason>");
+  const targets=target==="all"
+    ?service.store.markets().filter(m=>m.state==="review_required").map(m=>m.match_id)
+    :target.split(",");
+  const ids=[...new Set(targets)];
+  if(ids.some(id=>!id.trim()))throw new Error("Match IDs must not be empty");
+  if(ids.length>50)throw new Error("Resolve at most 50 games per batch; specify their comma-separated IDs");
+  const items=[],skipped=[];
+  for(const id of ids){
+    try{
+      const m=service.store.latest(id);
+      if(!m)throw new Error("Unknown prediction match");
+      if(m.state!=="review_required")throw new Error("Not frozen for review");
+      const p={action:m.settlement_version?"correct":"settle",target:id,outcome:official(service,id),reason};
+      if(p.action==="settle")reviewedSettlement(service,p);else reviewedCorrection(service,p);
+      items.push(p);
+    }catch(error){skipped.push({target:id,reason:error.message});}
+  }
+  return {action:"resolvebulk",reason,items,skipped};
+}
+function bulkSummary(service,p) {
+  const lines=p.items.map(item=>{
+    const m=service.store.latest(item.target),bets=service.store.bets(m.id).filter(b=>b.status==="active");
+    const locked=bets.reduce((sum,b)=>sum+BigInt(b.stake),0n);
+    return `${item.target}: ${item.action} ${item.outcome}; revision ${m.revision}; ${bets.length} active bets; ${locked} points locked; deadline ${m.closes_at==null?"not recorded":`<t:${Math.floor(m.closes_at/1000)}:F>`}; ${m.reason||"no review reason"}.`;
+  });
+  lines.push(...p.skipped.map(item=>`SKIPPED ${item.target}: ${item.reason}`));
+  return lines.join("\n");
 }
 async function sendPrivate(message,payload) {try{await message.author.send(payload);}catch{/* Never fall back to public financial output. */}}
 async function handleAdminCommand(service,message,args=[]) {
@@ -111,11 +144,23 @@ async function handleAdminCommand(service,message,args=[]) {
       const rows=m?service.db.prepare("SELECT * FROM prediction_transactions WHERE market_id IN (SELECT id FROM prediction_markets WHERE match_id=?) ORDER BY id").all(m.match_id):service.db.prepare("SELECT * FROM prediction_transactions WHERE account_id=? ORDER BY id").all(String(target));
       await sendPrivate(message,{content:"Private prediction audit.",files:[{attachment:Buffer.from(JSON.stringify({markets,transactions:rows},null,2)),name:"prediction-audit.txt"}]});return;
     }
-    const payload=parse(service,args),ctx={operationKey:`preview:${message.id||randomUUID()}`,actorId:String(message.author.id),now:service.clock(),reason:payload.reason};
+    const payload=parse(service,args);
+    if(payload.action==="resolvebulk"&&!payload.items.length){
+      const content=`No eligible reviewed games.\n${bulkSummary(service,payload)}`;
+      await sendPrivate(message,content.length<=1900?{content,allowedMentions:{parse:[]}}:{content:"No eligible reviewed games.",files:[{attachment:Buffer.from(content),name:"prediction-bulk-review.txt"}],allowedMentions:{parse:[]}});return;
+    }
+    const ctx={operationKey:`preview:${message.id||randomUUID()}`,actorId:String(message.author.id),now:service.clock(),reason:payload.reason};
     const preview=service.store.operation(ctx,"owner-preview",()=>{
       const p={...payload,ownerId:ctx.actorId,expiresAt:ctx.now+60000,signature:signature(service,payload),token:randomUUID()};
       service.store.entry(ctx,{kind:"preview",entryKey:"preview",metadata:p});return p;
     });
+    if(preview.action==="resolvebulk"){
+      const heading=`Confirm bulk resolution of ${preview.items.length} games; ${preview.skipped.length} skipped.\nReason: ${preview.reason}\nYou accept the frozen bets despite uncertain closing windows and authorize normal payouts. Corrections retain prior credits and the house funds additional entitlements.\nOnly the listed eligible games will be paid. Any relevant change cancels the entire batch. Expires in 60 seconds.`;
+      const details=bulkSummary(service,preview),content=`${heading}\n\n${details}`;
+      const payload={content:content.length<=1900?content:heading,allowedMentions:{parse:[]},components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`pred:confirm:${preview.token}`).setLabel(`Confirm ${preview.items.length} games`).setStyle(ButtonStyle.Danger))]};
+      if(content.length>1900)payload.files=[{attachment:Buffer.from(content),name:"prediction-bulk-review.txt"}];
+      await sendPrivate(message,payload);return;
+    }
     let recovery="";
     if(preview.action==="settle"){
       const {m,mapChange,teamChange}=reviewedSettlement(service,preview),bets=service.store.bets(m.id).filter(b=>b.status==="active"),pot=bets.reduce((n,b)=>n+BigInt(b.stake),0n);
@@ -133,6 +178,20 @@ async function confirm(service,i,token) {
   const result=service.store.operation(ctx,`owner:${token}`,()=>{
     if(ctx.now>=p.expiresAt)throw new Error("Confirmation expired; request a new preview");
     if(signature(service,p)!==p.signature)throw new Error("State changed; request a new preview");
+    if(p.action==="resolvebulk"){
+      for(const [index,item] of p.items.entries()){
+        const inner={...ctx,operationKey:`${ctx.operationKey}:action:${index}`};
+        if(item.action==="settle"){
+          const {m,mapChange,teamChange}=reviewedSettlement(service,item);
+          service.store.settleReviewedMarket({marketId:m.id,outcome:item.outcome,context:inner,mapChange,teamChange});
+        }else{
+          const {m}=reviewedCorrection(service,item);
+          service.store.correctSettlement({marketId:m.id,outcome:item.outcome,context:inner});
+        }
+      }
+      service.store.entry(ctx,{kind:"bulk_resolution",entryKey:"bulk-resolution",metadata:{items:p.items,skipped:p.skipped}});
+      return {content:`Owner bulk resolution completed: ${p.items.filter(item=>item.action==="settle").length} settled, ${p.items.filter(item=>item.action==="correct").length} corrected, ${p.skipped.length} skipped. See the preview for skipped games.`};
+    }
     const m=service.store.latest(p.target),inner={...ctx,operationKey:`${ctx.operationKey}:action`};
     if(p.action==="adjust")service.store.adjust(p.target,p.amount,inner);
     if(p.action==="void")service.store.voidMarket({marketId:m.id,context:inner});
@@ -153,8 +212,10 @@ async function confirm(service,i,token) {
     }
     return {content:`Owner action completed: ${p.action}.`};
   });
-  if(["settle","correct"].includes(p.action))service.queueSettlementReceipts();
+  if(["settle","correct","resolvebulk"].includes(p.action))service.queueSettlementReceipts();
   await privateReply(i,result);
-  const m=service.store.latest(p.target);if(m)service.refreshCard(m.id);
+  for(const target of p.action==="resolvebulk"?p.items.map(item=>item.target):[p.target]){
+    const m=service.store.latest(target);if(m)service.refreshCard(m.id);
+  }
 }
 module.exports={handleAdminCommand,confirm};
