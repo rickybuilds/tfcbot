@@ -2,7 +2,7 @@
 <body><main><header><h1>NoNamePUG <em>Craps</em></h1><div><small>Available points</small><strong id="balance">—</strong></div></header>
 <section id="room" aria-labelledby="room-title">
   <h2 id="room-title" tabindex="-1">Craps room</h2>
-  <p id="room-notice" role="status">Connecting to Discord…</p>
+  <p id="room-notice" role="status">Loading the craps room…</p>
   <ul id="tables"></ul>
 </section>
 <div id="table" hidden>
@@ -15,4 +15,11 @@
 <section class="tools"><div><small>Choose your chip</small><div id="chips"></div></div><button id="roll" disabled>Roll dice</button></section>
 <p id="notice" role="status">Opening your table…</p>
 <details><summary>Odds & proposition bets</summary><div class="advanced"><select id="extras" aria-label="Additional wager"></select><button id="extraBet">Place bet</button></div></details>
-<section class="wagers"><h2>Your wagers</h2><ul id="bets"></ul></section></div></main><script type="module" src="app.js"></script></body></html>
+<section class="wagers"><h2>Your wagers</h2><ul id="bets"></ul></section></div></main>
+<script>
+  setTimeout(() => {
+    const notice = document.getElementById('room-notice');
+    if (!notice.dataset.started) notice.textContent = 'The craps room could not load. Close the Activity and reopen it from !craps table.';
+  }, 12000);
+</script>
+<script type="module" src="/__CRAPS_CLIENT__"></script></body></html>

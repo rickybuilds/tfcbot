@@ -2,7 +2,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const {randomBytes} = require('node:crypto');
+const {createHash, randomBytes} = require('node:crypto');
 const felt = require('../predictions/crapsFelt');
 const {options} = require('../predictions/crapsPanel');
 const {createRoom} = require('./room');
@@ -56,10 +56,23 @@ function start(games) {
   const {CRAPS_ACTIVITY_PORT: port, DISCORD_ACTIVITY_CLIENT_ID: clientId, DISCORD_ACTIVITY_CLIENT_SECRET: secret} = process.env;
   if (!port) return null;
   if (!clientId || !secret) throw Error('Configure Discord Activity credentials before enabling the craps Activity.');
+  const asset = file => fs.readFileSync(path.join(__dirname, file));
+  let bundle;
+  try { bundle = asset('dist/craps-room.js'); }
+  catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    console.error('[craps activity] Bundle missing. Run npm run build --prefix activity and restart the bot.');
+    return null;
+  }
   const grants = new Map(), sessions = new Map();
   const room = createRoom(games);
-  const files = new Map([['/', ['index.html', 'text/html']], ['/style.css', ['style.css', 'text/css']], ['/app.js', ['dist/app.js', 'text/javascript']]]);
-  const assets = new Map([...files].map(([url, [file, type]]) => [url, {type, data: fs.readFileSync(path.join(__dirname, file))}]));
+  const version = createHash('sha256').update(bundle).digest('hex').slice(0, 16);
+  const script = `craps-room-${version}.js`;
+  const assets = new Map([
+    ['/', {type:'text/html', data:asset('index.html').toString().replace('__CRAPS_CLIENT__', script)}],
+    ['/style.css', {type:'text/css', data:asset('style.css')}],
+    ['/' + script, {type:'text/javascript', data:bundle}],
+  ]);
   const discord = 'https://discord.com/api/v10';
   const server = http.createServer(async (req, res) => {
     const url = req.url.split('?')[0];
@@ -77,10 +90,16 @@ function start(games) {
         const token = await fetch(discord + '/oauth2/token', {method:'POST', body:new URLSearchParams({
           client_id:clientId, client_secret:secret, grant_type:'authorization_code', code
         }), signal:AbortSignal.timeout(10000)});
-        if (!token.ok) return json(401, {error:'Reopen the Activity to sign in.'});
+        if (!token.ok) {
+          console.warn('[craps activity] Discord token exchange rejected', token.status);
+          return json(401, {error:'Discord rejected the sign-in. Reopen the Activity to try again.'});
+        }
         const {access_token} = await token.json();
         const who = await fetch(discord + '/users/@me', {headers:{Authorization:'Bearer ' + access_token}, signal:AbortSignal.timeout(10000)});
-        if (!who.ok) return json(401, {error:'Discord sign-in expired.'});
+        if (!who.ok) {
+          console.warn('[craps activity] Discord identity lookup rejected', who.status);
+          return json(401, {error:'Discord sign-in expired.'});
+        }
         const {id} = await who.json(), grant = grants.get(id);
         if (!grant || grant.until < Date.now()) return json(403, {error:'Run !craps table and choose Open Craps Room to join.'});
         grants.delete(id);
@@ -104,6 +123,7 @@ function start(games) {
       if (playing) entry = room.play(entry, now, table => play(games, table, body));
       json(200, {...state(games, entry.table), tableId:entry.id, slot:entry.slot, deadline:entry.deadline});
     } catch (err) {
+      if (url === '/session') console.warn('[craps activity] session setup failed', err.name);
       json(400, {error:felt.publicError(err)});
     }
   });

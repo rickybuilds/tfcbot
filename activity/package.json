@@ -4,6 +4,6 @@
     "esbuild": "^0.28.2"
   },
   "scripts": {
-    "build": "esbuild client.js --bundle --minify --outfile=dist/app.js"
+    "build": "esbuild client.js --bundle --minify --outfile=dist/craps-room.js"
   }
 }

@@ -1,5 +1,6 @@
 import {DiscordSDK} from '@discord/embedded-app-sdk';
 const el=id=>document.getElementById(id);
+const roomNotice=el('room-notice');
 const nums=[4,5,6,8,9,10];
 let chip=10, session, current, pending=false, polling=false, generation=0;
 let lastSeenRoll, rolling=false, tableId;
@@ -74,7 +75,7 @@ function draw(){
   if(!current.bets.length)el('bets').textContent='No chips down.';
 }
 async function api(route, body){
-  const res=await fetch('/'+route,{method:body?'POST':'GET',headers:{...(session?{Authorization:'Bearer '+session}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+  const res=await fetch('/'+route,{signal:AbortSignal.timeout(25000),method:body?'POST':'GET',headers:{...(session?{Authorization:'Bearer '+session}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
   const data=await res.json();if(!res.ok)throw Object.assign(Error(data.error||'Connection failed.'),{status:res.status});return data;
 }
 const tableRows=new Map();
@@ -96,7 +97,6 @@ function drawRoom(data){
     button.textContent=open?'Join table':'Open table';
     button.disabled=pending;
   }
-  if(el('room-notice').textContent==='Connecting to Discord…')el('room-notice').textContent='Tables close after 10 minutes without play.';
 }
 function backToRoom(message='Tables close after 10 minutes without play.'){
   generation++;tableId=null;current=null;lastSeenRoll=null;
@@ -152,9 +152,34 @@ for(const b of document.querySelectorAll('[data-pick]'))b.onclick=()=>act('bet',
 el('roll').onclick=()=>act('roll');el('extraBet').onclick=()=>act('bet',el('extras').value);
 draw();
 async function connect(){
-  const {clientId}=await api('config');const sdk=new DiscordSDK(clientId);await sdk.ready();
-  const {code}=await sdk.commands.authorize({client_id:clientId,response_type:'code',scope:['identify'],prompt:'none',state:''});
-  const auth=await api('session',{code});await sdk.commands.authenticate({access_token:auth.access_token});session=auth.session;
-  await sync();setInterval(sync,2500);
+  const {clientId}=await startupStep('load the craps room settings',()=>api('config'));
+  const sdk=await startupStep('connect to Discord',async()=>{
+    const client=new DiscordSDK(clientId);
+    await client.ready();
+    return client;
+  });
+  const {code}=await startupStep('authorize with Discord',()=>sdk.commands.authorize({client_id:clientId,response_type:'code',scope:['identify'],prompt:'none',state:''}));
+  const auth=await startupStep('start the craps room session',()=>api('session',{code}));
+  await startupStep('confirm the Discord sign-in',()=>sdk.commands.authenticate({access_token:auth.access_token}));
+  session=auth.session;
+  const lobby=await startupStep('load the craps tables',()=>api('state'));
+  drawRoom(lobby);
+  roomNotice.textContent='Tables close after 10 minutes without play.';
+  setInterval(sync,2500);
 }
-connect().catch(e=>{el('room-notice').textContent=e.message;});
+async function startupStep(step, run){
+  roomNotice.textContent=`Waiting to ${step}…`;
+  let timer;
+  try{
+    const timeout=new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error('Timed out.')),25000);
+    });
+    return await Promise.race([run(),timeout]);
+  }catch(error){
+    console.warn('[craps activity] Startup failed:',step,error?.status ?? error?.name ?? 'SDK error');
+    const detail=error?.status ? error.message+' ' : '';
+    throw Error(`Could not ${step}. ${detail}Close the Activity and reopen it from !craps table.`);
+  }finally{clearTimeout(timer);}
+}
+roomNotice.dataset.started='true';
+connect().catch(error=>{roomNotice.textContent=error.message;});
