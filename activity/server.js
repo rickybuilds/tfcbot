@@ -6,6 +6,7 @@ const {createHash, randomBytes} = require('node:crypto');
 const felt = require('../predictions/crapsFelt');
 const {options} = require('../predictions/crapsPanel');
 const {createRoom} = require('./room');
+const SESSION_MS = 2 * 60 * 60 * 1000;
 
 function state(games, table) {
   const {round, bets} = felt.snapshot(games, table);
@@ -101,14 +102,19 @@ function start(games) {
           return json(401, {error:'Discord sign-in expired.'});
         }
         const {id} = await who.json(), grant = grants.get(id);
-        if (!grant || grant.until < Date.now()) return json(403, {error:'Run !craps table and choose Open Craps Room to join.'});
-        grants.delete(id);
-        const session = randomBytes(32).toString('hex');
-        sessions.set(session, {...grant, until:Date.now() + 2 * 3600000});
-        return json(200, {session, access_token});
+        const now = Date.now();
+        if (!grant || grant.until <= now) return json(403, {error:'Run !craps table and choose Open Craps Room to join.'});
+        // Pop-out and refresh can create a new iframe. Reuse the room session
+        // only after the new iframe independently signs in as the same user.
+        if (!grant.session) {
+          grant.session = randomBytes(32).toString('hex');
+          grant.until = now + SESSION_MS;
+          sessions.set(grant.session, {table:grant.table, until:grant.until});
+        }
+        return json(200, {session:grant.session, access_token});
       }
       const session = sessions.get((req.headers.authorization || '').replace(/^Bearer /, ''));
-      if (!session || session.until < Date.now()) return json(401, {error:'Run !craps table and choose Open Craps Room to sign in again.'});
+      if (!session || session.until <= Date.now()) return json(401, {error:'Run !craps table and choose Open Craps Room to sign in again.'});
       const joining = url === '/enter' && req.method === 'POST';
       const playing = url === '/play' && req.method === 'POST';
       const reading = /^\/state(?:\/([a-f0-9-]{36}))?$/.exec(url);
