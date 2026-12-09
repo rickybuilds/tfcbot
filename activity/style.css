@@ -58,7 +58,7 @@
 .roulette-felt #roulette-layout button.has-chip::after{content:attr(data-chip);position:absolute;right:2px;bottom:2px;min-width:16px;height:16px;padding:0 2px;border-radius:50%;background:#ffdda0;color:#25221c;font:700 10px/16px "Segoe UI",sans-serif}
 .roulette-felt #roulette-grid .split-target.has-chip::after{inset:1px;width:20px;height:20px;padding:0;line-height:20px}
 #roulette-dozens button,#roulette-even button{position:relative}
-#roulette-combo{display:block;max-width:100%;min-height:42px;margin-top:4px}
+.casino-controls select{display:block;max-width:100%;min-height:42px;margin-top:4px}
 #roulette-total{font:normal 14px "Segoe UI",sans-serif;color:#e3d8a6;margin-left:6px}
 #roulette-bets{max-width:420px}
 .roulette-felt .red,#roulette-ball.red{background:#a03033}

@@ -1,4 +1,5 @@
 import roulette from '../predictions/rouletteRules';
+import keno from '../predictions/kenoRules';
 
 const el = id => document.getElementById(id);
 const pointText = value => value.toLocaleString() + ' pts';
@@ -13,16 +14,17 @@ function button(label, action) {
 export function setupNumberGames(api, balance) {
   let limit = 100;
   const wager = el('roulette-wager'), spin = el('roulette-spin');
-  const combo = el('roulette-combo'), add = el('roulette-add'), clear = el('roulette-clear');
+  const combo = el('roulette-combo'), add = el('roulette-add'), clear = el('roulette-clear'), repeat = el('roulette-repeat');
   const board = el('roulette-grid'), ball = el('roulette-ball'), status = el('roulette-status');
   const list = el('roulette-bets'), chips = new Map(), targets = new Map();
-  let spinning = false, spinId;
+  let spinning = false, spinId, lastBets;
   const total = () => [...chips.values()].reduce((sum, stake) => sum+stake,0);
 
   function drawChips() {
     el('roulette-total').textContent = pointText(total()) + ' / ' + pointText(limit);
     spin.disabled = spinning || !chips.size;
     clear.disabled = spinning || !chips.size;
+    repeat.disabled = spinning || !!chips.size || !lastBets;
     add.disabled = spinning || !combo.value;
     wager.disabled = combo.disabled = spinning;
     for (const [key,target] of targets) {
@@ -103,6 +105,13 @@ export function setupNumberGames(api, balance) {
   combo.onchange=()=>{add.disabled=!combo.value;};
   add.onclick=()=>place(combo.value);
   clear.onclick=()=>{chips.clear();spinId=undefined;drawChips();status.textContent='Bets cleared.';};
+  repeat.onclick=()=>{
+    if(spinning||chips.size||!lastBets)return;
+    for(const {pick,stake} of lastBets)chips.set(pick,stake);
+    spinId=undefined;
+    status.textContent='Last spin’s bets are back on the felt.';
+    drawChips();
+  };
   spin.onclick=async()=>{
     if(spinning||!chips.size)return;
     spinning=true;spinId??=crypto.randomUUID();drawChips();
@@ -116,14 +125,29 @@ export function setupNumberGames(api, balance) {
       const winning=result.bets.filter(bet=>bet.returned).map(bet=>roulette.bets.get(bet.pick).label);
       status.textContent=`${result.number} ${result.color}. ${net>0?'+':''}${pointText(net)} net.`+
         (winning.length?' Paid '+winning.join(', ')+'.':'');
+      lastBets=result.bets;
       chips.clear();spinId=undefined;
     }catch(error){ball.classList.remove('spinning');status.textContent=error.message;}
     finally{spinning=false;drawChips();}
   };
 
   const kenoWager=el('keno-wager'), kenoDraw=el('keno-draw'), kenoClear=el('keno-clear'), kenoStatus=el('keno-status');
+  const spots=el('keno-spots');
+  for(const count of Object.keys(keno.returns))spots.add(new Option(count,count,false,count==='5'));
   const numbers=new Map(), picks=new Set();
   let drawing=false, drawn=new Set(), drawId, drawStake;
+  const count=()=>Number(spots.value);
+  function pickStatus(){
+    const extra=picks.size-count();
+    kenoStatus.textContent=extra>0 ? 'Remove '+extra+(extra===1?' pick.':' picks.') : picks.size+' of '+count()+' selected';
+  }
+  function showPaytable(){
+    const payouts=keno.returns[count()].flatMap((value,matches)=>value?[matches+' matches → '+value.toLocaleString()+'×']:[]);
+    el('keno-payout').textContent='20 numbers drawn · Total return: '+payouts.join(' · ');
+  }
+  spots.onchange=()=>{
+    drawn.clear();drawId=undefined;pickStatus();showPaytable();drawKeno();
+  };
   function drawKeno() {
     for (const [n,target] of numbers) {
       target.setAttribute('aria-pressed',picks.has(n));
@@ -131,27 +155,27 @@ export function setupNumberGames(api, balance) {
       target.classList.toggle('hit',drawn.has(n)&&picks.has(n));
       target.disabled=drawing;
     }
-    kenoDraw.disabled=drawing||picks.size!==5;
+    kenoDraw.disabled=drawing||picks.size!==count();
     kenoClear.disabled=drawing||(!picks.size&&!drawn.size);
-    kenoWager.disabled=drawing;
+    kenoWager.disabled=spots.disabled=drawing;
   }
   for(let n=1;n<=80;n++){
     const target=button(String(n),()=>{
       if(picks.has(n))picks.delete(n);
-      else if(picks.size<5)picks.add(n);
+      else if(picks.size<count())picks.add(n);
       else {kenoStatus.textContent='Remove a pick before selecting another.';return;}
       drawn.clear();drawId=undefined;
-      kenoStatus.textContent=picks.size+' of 5 selected';
+      pickStatus();
       drawKeno();
     });
     numbers.set(n,target);el('keno-grid').append(target);
   }
   kenoClear.onclick=()=>{
     picks.clear();drawn.clear();drawId=undefined;
-    kenoStatus.textContent='0 of 5 selected';drawKeno();
+    pickStatus();drawKeno();
   };
   kenoDraw.onclick=async()=>{
-    if(drawing||picks.size!==5||!kenoWager.reportValidity())return;
+    if(drawing||picks.size!==count()||!kenoWager.reportValidity())return;
     drawing=true;drawKeno();kenoStatus.textContent='Drawing…';
     const stake=kenoWager.valueAsNumber;
     if(!drawId||stake!==drawStake){drawId=crypto.randomUUID();drawStake=stake;}
@@ -160,11 +184,11 @@ export function setupNumberGames(api, balance) {
       if(!el('keno').hidden)balance(result.balance);
       drawn=new Set(result.drawn);drawId=undefined;
       const net=result.returned-result.stake;
-      kenoStatus.textContent=`${result.hits.length} of 5 matched. ${net>0?'+':''}${pointText(net)} net.`;
+      kenoStatus.textContent=`${result.hits.length} of ${result.selected.length} matched. ${net>0?'+':''}${pointText(net)} net.`;
     }catch(error){kenoStatus.textContent=error.message;}
     finally{drawing=false;drawKeno();}
   };
-  drawKeno();
+  pickStatus();showPaytable();drawKeno();
   return maxStake=>{
     if(Number.isSafeInteger(maxStake)&&maxStake>0)limit=maxStake;
     for(const input of [wager,kenoWager]){

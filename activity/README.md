@@ -10,9 +10,9 @@ An Activity table closes after ten minutes without a successful bet, roll, or wa
 
 Run `!blackjack` (or `!bj`) and select **Play Blackjack**. Open the shared table, choose a wager of 1–500 points, and take a seat. The table deals when all five seats fill or the 60-second countdown ends. The opener can deal early once someone has a seat. Play proceeds in seat order, with a 60-second turn that stands automatically on timeout. `!blackjack chat` opens the Discord message-panel entry point.
 
-Run `!roulette` and select **Play Roulette**. Set a chip value and click pockets, outside bets, or the dots between adjacent numbers. Add more chips before spinning, up to the configured total per spin (100 points by default). All chips settle against the same single-zero result. The **More bets** menu also provides keyboard access to splits, streets, trios, corners, six lines and the first four.
+Run `!roulette` and select **Play Roulette**. Set a chip value and click pockets, outside bets, or the dots between adjacent numbers. Add more chips before spinning, up to the configured total per spin (100 points by default). All chips settle against the same single-zero result. Use **Repeat bet** on an empty felt to restore the last spin’s chips in the current window. The **More bets** menu also provides keyboard access to splits, streets, trios, corners, six lines and the first four.
 
-Run `!keno` or select **Keno** in the casino. Pick five of the 80 numbers and draw 20 distinct numbers. Two, three, four and five matches return 1×, 3×, 25× and 180× the wager respectively. The same point balance funds every game.
+Run `!keno` or select **Keno** in the casino. Choose to pick two through six of the 80 numbers. Each play draws 20 distinct numbers. The payout line shows the total return for matching numbers at the selected pick count. The same point balance funds every game.
 
 ## Enable on the bot host
 

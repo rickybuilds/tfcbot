@@ -1,7 +1,7 @@
 "use strict";
 const crypto=require("node:crypto");
 const rouletteRules=require('./rouletteRules');
-const KENO_RETURNS=[0,0,1,3,25,180];
+const kenoRules=require('./kenoRules');
 class PointGames {
  constructor(store,{randomInt=crypto.randomInt,maxStake=100}={}){
   if(!Number.isSafeInteger(maxStake)||maxStake<1)throw new Error("Invalid games configuration");
@@ -192,15 +192,16 @@ class PointGames {
  }
  keno({guildId,userId,picks,stake,context:ctx}){
   this.stake(stake);
-  if(!Array.isArray(picks)||picks.length!==5||new Set(picks).size!==5||picks.some(n=>!Number.isInteger(n)||n<1||n>80))
-   throw Error('Choose five distinct Keno numbers from 1 to 80');
+  const returns=Array.isArray(picks)?kenoRules.returns[picks.length]:undefined;
+  if(!returns||new Set(picks).size!==picks.length||picks.some(n=>!Number.isInteger(n)||n<1||n>80))
+   throw Error('Choose two to six distinct Keno numbers from 1 to 80');
   const selected=[...picks].sort((a,b)=>a-b);
   return this.store.operation(ctx,JSON.stringify(['keno',guildId,userId,selected,stake]),()=>{
    this.checkPause();
    const pool=Array.from({length:80},(_,i)=>i+1);
    const drawn=Array.from({length:20},()=>pool.splice(this.randomInt(pool.length),1)[0]).sort((a,b)=>a-b);
    const hits=selected.filter(number=>drawn.includes(number));
-   const returned=stake*KENO_RETURNS[hits.length];
+   const returned=stake*returns[hits.length];
    this.play(userId,stake,returned,ctx,'keno',{selected,drawn,hits});
    return {selected,drawn,hits,stake,returned};
   });

@@ -56,6 +56,7 @@
     <label>More bets <select id="roulette-combo"></select></label>
     <button id="roulette-add" disabled>Add chip</button>
     <button id="roulette-clear" disabled>Clear bets</button>
+    <button id="roulette-repeat" disabled>Repeat bet</button>
     <button id="roulette-spin" disabled>Spin wheel</button>
   </div>
   <p id="roulette-status" role="status">Click a number or the dot between two numbers to add a chip.</p>
@@ -64,7 +65,9 @@
 </section>
 <section id="keno" class="casino-game" aria-labelledby="keno-title" hidden>
   <h2 id="keno-title">Keno</h2>
-  <p>Pick five numbers. Twenty numbers are drawn.</p>
+  <div class="casino-controls">
+    <label>Numbers to pick <select id="keno-spots"></select></label>
+  </div>
   <div class="felt keno-felt" id="keno-grid" aria-label="Keno numbers"></div>
   <div class="casino-controls">
     <label>Wager <input id="keno-wager" type="number" min="1" step="1" value="10" required></label>
@@ -72,7 +75,7 @@
     <button id="keno-draw" disabled>Draw numbers</button>
   </div>
   <p id="keno-status" role="status">0 of 5 selected</p>
-  <p class="keno-payout">Total returns for 2, 3, 4, or 5 matches are 1×, 3×, 25×, or 180× the wager.</p>
+  <p class="keno-payout" id="keno-payout"></p>
 </section>
 </main>
 <script>

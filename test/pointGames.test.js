@@ -58,6 +58,18 @@ test('keno draws 20 unique numbers and pays verified matches once',t=>{
  assert.throws(()=>games.keno({...args,picks:[1,1,2,3,4],context:ctx('bad-keno')}),/distinct/);
  assert.equal(store.account('a').balance,1240);assert.equal(store.assertAccounting(),true);
 });
+test('keno uses a different paytable for two picks and six picks',t=>{
+ const {store,games}=setup(t,()=>0);
+ const args={guildId:'g',userId:'a',stake:5};
+ const two=games.keno({...args,picks:[1,2],context:ctx('two-picks')});
+ const six=games.keno({...args,picks:[1,2,3,4,5,6],context:ctx('six-picks')});
+ assert.equal(two.returned,80);
+ assert.equal(six.returned,8500);
+ assert.throws(()=>games.keno({...args,picks:[1],context:ctx('one-pick')}),/two to six/);
+ assert.throws(()=>games.keno({...args,picks:[1,2,3,4,5,6,7],context:ctx('seven-picks')}),/two to six/);
+ assert.equal(store.account('a').balance,9570);
+ assert.equal(store.assertAccounting(),true);
+});
 test("coin flip loss and invalid stakes do not corrupt accounts",t=>{
  const {store,games}=setup(t,()=>1);
  assert.throws(()=>games.coinflip({userId:"a",pick:"heads",stake:101,context:ctx("bad")}),/stake/i);
