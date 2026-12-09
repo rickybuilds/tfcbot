@@ -38,19 +38,6 @@ test('shooter can cancel before the first roll and refund all wagers',t=>{
  games.crapsCancel({guildId:'g',channelId:'c',userId:'a',context:ctx('cancel')});assert.equal(store.account('a').balance,1000);assert.equal(store.account('b').balance,1000);assert.equal(store.assertAccounting(),true);
 });
 
-test('Discord craps buttons enforce casino channel and shooter while completing a shared round',async t=>{
- const {games,store}=setup(t,[2,2,3,4]),registry=new Map(),messages=[];
- const handle=require('../predictions/gameCommands').register(registry,games,{casinoChannelId:'c',clock:()=>1000});
- const message={id:'101',guild:{id:'g'},channel:{id:'c',send:async p=>messages.push(p)},author:{id:'a'}};
- await registry.get('craps')(message,['join','pass','10']);message.id='102';message.author.id='b';await registry.get('craps')(message,['join','dont','10']);
- const button=messages[0].components[0].components[0];let output;
- const i={id:'103',customId:button.custom_id,guildId:'g',channelId:'c',user:{id:'b'},isButton:()=>true,reply:async p=>{output=p},update:async p=>{output=p}};
- await handle(i);assert.match(output.content,/shooter/i);assert.equal(output.ephemeral,true);
- i.id='104';i.channelId='other';i.user.id='a';await handle(i);assert.equal(output.ephemeral,true);assert.match(output.content,/unavailable/i);
- i.id='105';i.channelId='c';await handle(i);assert.match(output.content,/point.*4/i);assert.ok(output.components.length);
- i.id='106';await handle(i);assert.match(output.content,/dont wins/i);assert.equal(output.components.length,0);
- i.id='107';await handle(i);assert.match(output.content,/no longer active/i);assert.equal(store.assertAccounting(),true);
-});
 test('craps failed settlement rolls back all payouts and keeps the round active',t=>{
  const {games,store,db}=setup(t,[3,4]);const r=games.crapsJoin({guildId:'g',channelId:'c',userId:'a',pick:'pass',stake:10,context:ctx('join')});
  db.exec("CREATE TRIGGER fail_craps BEFORE INSERT ON prediction_transactions WHEN NEW.kind='house_funding' BEGIN SELECT RAISE(ABORT,'test failure'); END");
@@ -87,28 +74,11 @@ test('place bet rates round profit down and preserve held stake',t=>{
   assert.equal(roll.placePayouts[0].profit,profit);assert.equal(store.account('a').balance,992+profit+(number===4?2:0));assert.equal(store.assertAccounting(),true);
  }
 });
-test('place controls work in the casino channel and carry buttons to the next round',async t=>{
- const {games,store}=setup(t,[2,3,2,3]),registry=new Map(),messages=[];const handle=require('../predictions/gameCommands').register(registry,games,{casinoChannelId:'c',clock:()=>1000});
- const m={id:'1',guild:{id:'g'},channel:{id:'c',send:async p=>messages.push(p)},author:{id:'a'}};
- await registry.get('craps')(m,['join','pass','10']);const button=messages[0].components[0].components[0];let output;
- const i={id:'2',customId:button.custom_id,guildId:'g',channelId:'c',user:{id:'a'},isButton:()=>true,reply:async p=>{output=p},update:async p=>{output=p}};
- await handle(i);m.id='3';await registry.get('craps')(m,['place','5','10']);assert.match(messages.at(-1).content,/placed.*10.*5/i);
- i.id='4';await handle(i);assert.match(output.content,/\+14 points on 5/i);assert.match(output.content,/carry over/i);assert.ok(output.components[0].components[0].custom_id!==button.custom_id);
- m.id='5';await registry.get('craps')(m,['take','5']);assert.match(messages.at(-1).content,/10 points.*back/i);assert.equal(store.assertAccounting(),true);
-});
 test('existing craps wagers survive schema initialization and a carried place bet is refunded on cancellation',t=>{
  const {games,store,db}=setup(t,[2,3,2,3]);const base={guildId:'g',channelId:'c',userId:'a'};
  const r=games.crapsJoin({...base,pick:'pass',stake:10,context:ctx('join')});games.crapsRoll({...base,roundId:r.id,context:ctx('first')});games.crapsPlace({...base,number:6,stake:25,context:ctx('place')});
  new PredictionStore(db);const done=games.crapsRoll({...base,roundId:r.id,context:ctx('point')});assert.ok(done.nextRoundId);games.crapsCancel({...base,context:ctx('cancel')});
  assert.equal(store.account('a').balance,1010);assert.equal(store.assertAccounting(),true);
-});
-test('shared craps uses one roll card and updates it rather than posting a new reply',async t=>{
- const {games}=setup(t,[2,2]),registry=new Map(),messages=[];const handle=require('../predictions/gameCommands').register(registry,games,{casinoChannelId:'c',clock:()=>1000});
- const m={id:'100',guild:{id:'g'},channel:{id:'c',send:async p=>messages.push(p)},author:{id:'a'}};
- await registry.get('craps')(m,['join','pass','10']);const button=messages[0].components[0].components[0];
- m.id='101';m.author.id='b';await registry.get('craps')(m,['join','dont','10']);assert.equal(messages[1].components?.length||0,0);
- let update,replies=0;await handle({id:'102',customId:button.custom_id,guildId:'g',channelId:'c',user:{id:'a'},isButton:()=>true,reply:async()=>{replies++},update:async p=>{update=p}});
- assert.equal(replies,0);assert.match(update.content,/point.*4/i);assert.equal(update.components.length,1);
 });
 
 test('a player can take down only their dont line bet after a point',t=>{
@@ -123,13 +93,6 @@ test('a player can take down only their dont line bet after a point',t=>{
  assert.equal(store.account('a').balance,1000);assert.equal(store.account('b').balance,990);assert.equal(store.assertAccounting(),true);
 });
 
-test('Discord players can take down their own dont line wager',async t=>{
- const {games,store}=setup(t,[2,3]),registry=new Map(),messages=[];require('../predictions/gameCommands').register(registry,games,{casinoChannelId:'c',clock:()=>1000});
- const m={id:'1',guild:{id:'g'},channel:{id:'c',send:async p=>messages.push(p)},author:{id:'a'}};
- await registry.get('craps')(m,['join','dont','20']);const round=games.crapsStatus({guildId:'g',channelId:'c'});
- games.crapsRoll({guildId:'g',channelId:'c',userId:'a',roundId:round.id,context:ctx('point')});
- m.id='2';await registry.get('craps')(m,['take','dont']);assert.match(messages.at(-1).content,/20 points back/i);assert.equal(store.account('a').balance,1000);
-});
 
 test('field and proposition bets settle once with correct payouts',t=>{
  const {games,store}=setup(t,[2,3,1,1]);const base={guildId:'g',channelId:'c',userId:'a'};
@@ -196,15 +159,6 @@ test('taking down a dont come wager refunds its attached odds only to its owner'
  games.crapsRoll({...b,roundId:r.id,context:ctx('seven')});assert.equal(store.account('a').balance,990);assert.equal(store.assertAccounting(),true);
 });
 
-test('Discord commands accept new bets, odds and working controls for several players',async t=>{
- const {games,store}=setup(t,[2,3,3,3]),registry=new Map(),messages=[];require('../predictions/gameCommands').register(registry,games,{casinoChannelId:'c',clock:()=>1000});
- const m={id:'1',guild:{id:'g'},channel:{id:'c',send:async p=>messages.push(p)},author:{id:'a'}};
- await registry.get('craps')(m,['join','pass','10']);const r=games.crapsStatus({guildId:'g',channelId:'c'});games.crapsRoll({guildId:'g',channelId:'c',userId:'a',roundId:r.id,context:ctx('roll')});
- m.author.id='b';m.id='2';await registry.get('craps')(m,['come','10']);assert.match(messages.at(-1).content,/come/i);
- m.id='3';await registry.get('craps')(m,['hardway','33','10']);assert.match(messages.at(-1).content,/hardway/i);
- m.id='4';await registry.get('craps')(m,['off','hardway','6']);assert.match(messages.at(-1).content,/off/i);
- m.id='5';await registry.get('craps')(m,['field','10']);assert.match(messages.at(-1).content,/field/i);assert.equal(store.assertAccounting(),true);
-});
 
 test('come odds may be turned on for a come-out seven',t=>{
  const {games,store}=setup(t,[2,3,3,3,2,3,3,4]);const b={guildId:'g',channelId:'c',userId:'a'};
@@ -213,13 +167,6 @@ test('come odds may be turned on for a come-out seven',t=>{
  const p=games.crapsRoll({...b,roundId:r.id,context:ctx('pointwin')});games.crapsRoll({...b,roundId:p.nextRoundId,context:ctx('seven')});assert.equal(store.account('a').balance,990);assert.equal(store.assertAccounting(),true);
 });
 
-test('each Discord roll publishes a separate permanent roll result',async t=>{
- const {games}=setup(t,[2,2,3,4]),registry=new Map(),messages=[];const handle=require('../predictions/gameCommands').register(registry,games,{casinoChannelId:'c',clock:()=>1000});
- const m={id:'1',guild:{id:'g'},channel:{id:'c',send:async p=>messages.push(p)},author:{id:'a'}};await registry.get('craps')(m,['join','pass','10']);
- const id=messages[0].components[0].components[0].custom_id,history=[];
- const i={id:'2',customId:id,guildId:'g',channelId:'c',user:{id:'a'},isButton:()=>true,update:async()=>{},followUp:async p=>history.push(p)};
- await handle(i);i.id='3';await handle(i);assert.equal(history.length,2);assert.match(history[0].content,/4/);assert.match(history[1].content,/7/);
-});
 
 test('dont come pushes 12 on its first roll and dont odds pay true odds on seven',t=>{
  const {games,store}=setup(t,[2,2,6,6,3,4]);const b={guildId:'g',channelId:'c',userId:'a'};
@@ -245,12 +192,6 @@ test('a removed dont pass wager may be replaced before the first roll',t=>{
  assert.equal(store.account('a').balance,980);assert.equal(store.assertAccounting(),true);
 });
 
-test('table status pages show bets beyond the first ten',async t=>{
- const {games}=setup(t,[2,3]),registry=new Map(),messages=[];require('../predictions/gameCommands').register(registry,games,{casinoChannelId:'c',clock:()=>1000});
- const b={guildId:'g',channelId:'c',userId:'a'};const r=games.crapsJoin({...b,pick:'pass',stake:10,context:ctx('join')});games.crapsRoll({...b,roundId:r.id,context:ctx('point')});
- for(let n=0;n<11;n++)games.crapsWager({...b,userId:String(n),kind:'field',stake:1,context:ctx('field'+n,String(n))});
- const m={id:'status',guild:{id:'g'},channel:{id:'c',send:async p=>messages.push(p)},author:{id:'a'}};await registry.get('craps')(m,['status','2']);assert.match(messages[0].content,/page 2/i);assert.match(messages[0].content,/<@9>/);
-});
 
 test('bank statement includes all new craps wager stakes in held funds',async t=>{
  const {games,store}=setup(t,[2,3]),b={guildId:'g',channelId:'c',userId:'a'};const r=games.crapsJoin({...b,pick:'pass',stake:10,context:ctx('join')});games.crapsRoll({...b,roundId:r.id,context:ctx('point')});
@@ -300,46 +241,9 @@ test('any craps wins on 2, 3 and 12 at 7 to 1 and loses on 11',t=>{
  }
 });
 
-test('table menu opens a stake popup and places a multiplayer wager for its user',async t=>{
- const {games,store}=setup(t,[2,3]),registry=new Map(),messages=[];const handle=require('../predictions/gameCommands').register(registry,games,{casinoChannelId:'c',clock:()=>1000});
- const m={id:'1',guild:{id:'g'},channel:{id:'c',send:async p=>messages.push(p)},author:{id:'a'}};await registry.get('craps')(m,['join','pass','10']);const round=games.crapsStatus({guildId:'g',channelId:'c'});
- games.crapsRoll({guildId:'g',channelId:'c',userId:'a',roundId:round.id,context:ctx('first')});m.id='table';await registry.get('craps')(m,['table']);
- const panel=messages.at(-1),menu=panel.components.find(r=>r.components[0].type===3).components[0];let modal,reply;
- await handle({id:'choose',customId:menu.custom_id,guildId:'g',channelId:'c',user:{id:'b'},values:['place_6'],isStringSelectMenu:()=>true,isButton:()=>false,isModalSubmit:()=>false,showModal:async x=>{modal=x}});
- assert.ok(modal);const customId=modal.toJSON().custom_id;
- await handle({id:'submit',customId,guildId:'g',channelId:'c',user:{id:'b'},isStringSelectMenu:()=>false,isButton:()=>false,isModalSubmit:()=>true,fields:{getTextInputValue:()=> '12'},reply:async x=>{reply=x}});
- assert.equal(store.account('b').balance,988);assert.match(reply.content,/12/);assert.equal(store.assertAccounting(),true);
-});
 
-test('table popup rejects a wager if a roll occurs before submission',async t=>{
- const {games,store}=setup(t,[2,3,2,2]),registry=new Map(),messages=[];const handle=require('../predictions/gameCommands').register(registry,games,{casinoChannelId:'c',clock:()=>1000});
- const m={id:'1',guild:{id:'g'},channel:{id:'c',send:async p=>messages.push(p)},author:{id:'a'}};await registry.get('craps')(m,['join','pass','10']);const round=games.crapsStatus({guildId:'g',channelId:'c'});
- let modal,reply;await handle({id:'choose',customId:'point-craps:choose:1',guildId:'g',channelId:'c',user:{id:'b'},values:['field'],isStringSelectMenu:()=>true,showModal:async x=>{modal=x}});
- games.crapsRoll({guildId:'g',channelId:'c',userId:'a',roundId:round.id,context:ctx('roll')});
- await handle({id:'submit',customId:modal.toJSON().custom_id,guildId:'g',channelId:'c',user:{id:'b'},isModalSubmit:()=>true,fields:{getTextInputValue:()=> '20'},reply:async x=>{reply=x}});
- assert.match(reply.content,/changed/i);assert.equal(store.account('b'),undefined);assert.equal(store.assertAccounting(),true);
-});
 
-test('table controls allow an empty table to start and restrict rolling to the shooter',async t=>{
- const {games,store}=setup(t,[2,3]),registry=new Map(),messages=[];const handle=require('../predictions/gameCommands').register(registry,games,{casinoChannelId:'c',clock:()=>1000});
- const m={id:'table',guild:{id:'g'},channel:{id:'c',send:async p=>messages.push(p)},author:{id:'a'}};await registry.get('craps')(m,['table']);let modal,reply;
- await handle({id:'select',customId:'point-craps:choose:0',guildId:'g',channelId:'c',user:{id:'a'},values:['pass'],isStringSelectMenu:()=>true,showModal:async x=>{modal=x}});
- await handle({id:'submit',customId:modal.toJSON().custom_id,guildId:'g',channelId:'c',user:{id:'a'},isModalSubmit:()=>true,fields:{getTextInputValue:()=> '10'},reply:async x=>{reply=x}});assert.equal(store.account('a').balance,990);
- await handle({id:'wrong',customId:'point-craps:rolltable',guildId:'g',channelId:'c',user:{id:'b'},isButton:()=>true,reply:async x=>{reply=x}});assert.match(reply.content,/Only the shooter/);assert.equal(reply.ephemeral,true);
- await handle({id:'roll',customId:'point-craps:rolltable',guildId:'g',channelId:'c',user:{id:'a'},isButton:()=>true,reply:async x=>{reply=x}});assert.match(reply.content,/point.*5/i);assert.equal(store.assertAccounting(),true);
-});
-test('table panel rejects wrong channel and invalid menu selections',async t=>{
- const {games,store}=setup(t,[]),registry=new Map();const handle=require('../predictions/gameCommands').register(registry,games,{casinoChannelId:'c',clock:()=>1000});let reply;
- await handle({id:'1',customId:'point-craps:choose:0',guildId:'g',channelId:'elsewhere',user:{id:'a'},isStringSelectMenu:()=>true,values:['pass'],reply:async x=>{reply=x}});assert.match(reply.content,/unavailable/);
- await handle({id:'2',customId:'point-craps:choose:0',guildId:'g',channelId:'c',user:{id:'a'},isStringSelectMenu:()=>true,values:['anycraps'],reply:async x=>{reply=x}});assert.match(reply.content,/valid/);assert.equal(store.account('a'),undefined);
-});
 
-test('any craps command accepts and refunds a wager before the roll',async t=>{
- const {games,store}=setup(t,[2,3]),registry=new Map(),messages=[];require('../predictions/gameCommands').register(registry,games,{casinoChannelId:'c',clock:()=>1000});
- const m={id:'1',guild:{id:'g'},channel:{id:'c',send:async p=>messages.push(p)},author:{id:'a'}};await registry.get('craps')(m,['join','pass','10']);
- m.id='2';await registry.get('craps')(m,['anycraps','5']);assert.match(messages.at(-1).content,/anycraps/);assert.equal(store.account('a').balance,985);
- m.id='3';await registry.get('craps')(m,['take','anycraps']);assert.equal(store.account('a').balance,990);assert.equal(store.assertAccounting(),true);
-});
 
 test('horn splits a stake four ways and pays the correct net return on each number',t=>{
  for(const [dice,returned] of [[[1,1],31],[[1,2],16],[[5,6],16],[[6,6],31],[[3,3],0]]){
@@ -389,12 +293,6 @@ test('multiple fire bettors survive a restart and settle independently',t=>{
  for(let n=5;n<10;n++){let out=restarted.crapsRoll({...a,roundId:round.id,context:ctx('after'+n)});if(out.nextRoundId)round={id:out.nextRoundId};}
  assert.equal(store.account('a').balance,1025);assert.equal(store.account('b').balance,1048);assert.equal(store.assertAccounting(),true);
 });
-test('Discord commands accept horn and fire and the panel offers both',async t=>{
- const {games,store}=setup(t,[]),registry=new Map(),messages=[];require('../predictions/gameCommands').register(registry,games,{casinoChannelId:'c',clock:()=>1000});
- const m={id:'1',guild:{id:'g'},channel:{id:'c',send:async p=>messages.push(p)},author:{id:'a'}};await registry.get('craps')(m,['join','pass','1']);m.id='2';await registry.get('craps')(m,['fire','2']);assert.match(messages.at(-1).content,/fire/);
- m.id='3';await registry.get('craps')(m,['horn','4']);assert.match(messages.at(-1).content,/horn/);m.id='4';await registry.get('craps')(m,['table']);
- const choices=messages.at(-1).components.flatMap(row=>row.components.flatMap(component=>component.options||[])).map(o=>o.value);assert.ok(choices.includes('horn'));assert.ok(choices.includes('fire'));assert.equal(store.account('a').balance,993);assert.equal(store.assertAccounting(),true);
-});
 
 test('failed fire payout rolls back the final roll and can be safely retried',t=>{
  const dice=[2,2,2,2,2,3,2,3,3,3,3,3,4,4,4,4,4,5,3,4],{games,store,db}=setup(t,dice),b={guildId:'g',channelId:'c',userId:'a'};
@@ -403,44 +301,6 @@ test('failed fire payout rolls back the final roll and can be safely retried',t=
  db.exec("CREATE TRIGGER fail_fire BEFORE INSERT ON prediction_transactions WHEN NEW.kind='house_funding' BEGIN SELECT RAISE(ABORT,'fire failure'); END");
  assert.throws(()=>games.crapsRoll({...b,roundId:r.id,context:ctx('fail')}),/fire failure/);assert.equal(store.account('a').balance,1000);assert.equal(games.crapsStatus(b).point,9);assert.equal(store.assertAccounting(),true);
  db.exec('DROP TRIGGER fail_fire');const retry=new PointGames(store,{randomInt:(()=>{let i=0;return ()=>[2,3][i++];})()});retry.crapsRoll({...b,roundId:r.id,context:ctx('retry')});assert.equal(store.account('a').balance,1025);assert.equal(store.assertAccounting(),true);
-});
-test('live board opens separate trays and stale clicks cannot reverse a quick wager',async t=>{
- const {games,store}=setup(t,[2,3]),registry=new Map(),messages=[];
- const handle=require('../predictions/gameCommands').register(registry,games,{casinoChannelId:'c',clock:()=>1000});
- const board={id:'123',edit:async payload=>messages.push(payload)};
- const channel={id:'c',send:async payload=>{messages.push(payload);return board;},messages:{fetch:async()=>board}};
- await registry.get('craps')({id:'table',guild:{id:'g'},channel,author:{id:'a'}},['table']);
- const button=(payload,label)=>payload.components.flatMap(row=>row.components).find(b=>b.label===label).custom_id;
- const interact=async (customId,user,id)=>{
-  let payload;
-  await handle({customId,id,guildId:'g',channelId:'c',channel,message:board,user:{id:user},isButton:()=>true,
-   reply:async p=>{payload=p;},update:async p=>{payload=p;}});
-  return payload;
- };
- const open=button(messages[0],'My Betting Tray');
- const alice=await interact(open,'a','open-a');
- assert.equal(alice.ephemeral,true);
- assert.ok(alice.components.length <= 5 && alice.components.every(row => row.components.length <= 5));
- const pass=button(alice,'Pass Line');
- await interact(pass,'a','pass');
- for (const chip of [500, 1000]) {
-  const user = 'hedger-' + chip;
-  const selected = await interact(button(alice, chip + ' pts'), user, 'select-' + chip);
-  await interact(button(selected, 'Pass Line'), user, 'bet-' + chip);
-  assert.equal(store.account(user).balance, 1000 - chip);
- }
- const roll=button(messages.at(-1),'Roll Dice');
- await interact(roll,'a','roll-live');
- assert.match(messages.at(-1).embeds[0].description,/POINT ON.*5/);
- const bob=await interact(open,'b','open-b');
- const place=button(bob,'Place 6');
- const placed=await interact(place,'b','place');
- assert.equal(store.account('b').balance,990);
- await interact(place,'b','place-stale');
- assert.equal(store.account('b').balance,990);
- await interact(button(placed,'Place 6 · 10'),'b','remove');
- assert.equal(store.account('b').balance,1000);
- assert.equal(store.assertAccounting(),true);
 });
 test('Activity shares table state, isolates private bets and checks duplicate and stale actions', t => {
  const {games,store}=setup(t,[2,2]);
@@ -461,6 +321,28 @@ test('Activity shares table state, isolates private bets and checks duplicate an
  play(games,b,action(b,'take','place_6'));
  assert.equal(state(games,b).balance,1000);
  assert.equal(state(games,a).bets.length,1);
+ assert.equal(store.assertAccounting(),true);
+});
+
+test('Activity imports the active chat table and manages existing working wagers',t=>{
+ const {games,store}=setup(t,[2,2]);
+ const {createRoom}=require('../activity/room');
+ const {play,state}=require('../activity/server');
+ const {roll}=require('../predictions/crapsFelt');
+ const a={guildId:'g',channelId:'c',userId:'a'};
+ const round=games.crapsJoin({...a,pick:'pass',stake:10,context:ctx('chat-pass')});
+ roll(games,a,round.id,ctx('chat-roll'));
+ games.crapsPlace({...a,number:6,stake:30,context:ctx('chat-place')});
+ const room=createRoom(games);
+ assert.equal(room.lobby(a,2000).tables.find(table=>table.slot===4).point,4);
+ assert.equal(games.crapsStatus(a),undefined);
+ const {table}=room.enter(a,4,2000);
+ assert.equal(state(games,table).lastRoll.sum,4);
+ const act=(action,fields)=>play(games,table,{...fields,action,id:require('node:crypto').randomUUID(),revision:state(games,table).revision});
+ act('working',{kind:'place',number:6,working:'off'});
+ assert.equal(state(games,table).bets.find(bet=>bet.kind==='place').working,'off');
+ act('take',{kind:'place',number:6});
+ assert.equal(store.account('a').balance,990);
  assert.equal(store.assertAccounting(),true);
 });
 

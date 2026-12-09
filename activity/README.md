@@ -4,15 +4,17 @@ Run `!casino` and select **Open Casino** to pick a game.
 
 **Players here** shows Discord display names and the last game or Craps table each person was viewing in the same casino channel. The roster updates every five seconds and drops entries after twenty seconds without an update.
 
-Run `!craps table` and select **Open Craps Room**. Pick one of three shared Activity tables, select a chip, and tap the felt. Additional wagers are under **Odds & proposition bets**. Everyone at a table sees the same rolls and their own wagers. The casino channel's command and message-panel wagers use their own table.
+Select **Craps** and join a shared table. Choose a chip or enter a custom stake and tap the felt. Additional wagers are under **Odds & proposition bets**. Use **Your wagers** to take down eligible bets or set them to on, off, or auto. An active round from the old chat panel appears as **Carryover table**.
 
 An Activity table closes after ten minutes without a successful bet, roll, or wager removal. Unresolved stakes are returned, and players at the closed table go back to the room. Joining or viewing a table already in play does not reset the timer.
 
-Run `!blackjack` (or `!bj`) and select **Play Blackjack**. Open the shared table, choose a wager of 1–500 points, and take a seat. The table deals when all five seats fill or the 60-second countdown ends. The opener can deal early once someone has a seat. Play proceeds in seat order, with a 60-second turn that stands automatically on timeout. `!blackjack chat` opens the Discord message-panel entry point.
+Select **Blackjack**. Open the shared table, choose a wager of 1–500 points, and take a seat. The table deals when all five seats fill or the 60-second countdown ends. The opener can deal early once someone has a seat. Play proceeds in seat order, with a 60-second turn that stands automatically on timeout.
 
-Run `!roulette` and select **Play Roulette**. Set a chip value and tap pockets, outside bets, or the dots between adjacent numbers. The **Bet picker** can place any supported bet without scrolling the felt. Add more chips before spinning, up to the configured total per spin (100 points by default). All chips settle against the same single-zero result. Use **Repeat bet** on an empty felt to restore the last spin’s chips in the current window.
+Select **Roulette**. Set a chip value and tap pockets, outside bets, or the dots between adjacent numbers. The **Bet picker** can place any supported bet without scrolling the felt. Add more chips before spinning, up to the configured total per spin (100 points by default). All chips settle against the same single-zero result. Use **Repeat bet** on an empty felt to restore the last spin’s chips in the current window.
 
-Run `!keno` or select **Keno** in the casino. Choose to pick two through six of the 80 numbers. Each play draws 20 distinct numbers. The payout line shows the total return for matching numbers at the selected pick count. The same point balance funds every game.
+Select **Keno**. Choose to pick two through six of the 80 numbers. Each play draws 20 distinct numbers. The payout line shows the total return for matching numbers at the selected pick count. The same point balance funds every game.
+
+**Coin Flip** and **Baccarat** settle immediately. Under **Duels**, challenge another player in the Casino. Only the recipient can accept or decline. An unanswered challenge expires after two minutes.
 
 ## Enable on the bot host
 

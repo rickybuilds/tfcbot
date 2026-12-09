@@ -4,6 +4,7 @@ const {rollKey} = require('../predictions/crapsFelt');
 
 const IDLE_MS = 10 * 60 * 1000;
 const slots = [1, 2, 3];
+const carryoverSlot=4;
 const tableContext = (row, userId) => ({
   guildId: row.guild_id, channelId: 'craps-activity:' + row.instance_id, userId,
 });
@@ -18,6 +19,8 @@ function createRoom(games) {
   const remove = store.db.prepare('DELETE FROM point_craps_activity_tables WHERE instance_id=?');
   const removeRoll = store.db.prepare('DELETE FROM prediction_meta WHERE key=?');
   const removeFire = store.db.prepare('DELETE FROM point_craps_fire_hands WHERE guild_id=? AND channel_id=?');
+  const moveRound=store.db.prepare('UPDATE point_craps_rounds SET channel_id=? WHERE id=?');
+  const moveFire=store.db.prepare('UPDATE point_craps_fire_hands SET channel_id=? WHERE guild_id=? AND channel_id=?');
 
   function expire(now) {
     for (const row of due.all(now)) {
@@ -35,11 +38,29 @@ function createRoom(games) {
     }
   }
 
-  function lobby({guildId, channelId, userId}) {
+  function importChatTable(table,now) {
+    store.atomic(()=>{
+      const round=games.crapsStatus(table);
+      if(!round)return;
+      const {guildId,channelId}=table;
+      if(list.all(guildId,channelId).some(row=>row.slot===carryoverSlot))return;
+      const id=randomUUID();
+      const entry=tableContext({guild_id:guildId,instance_id:id});
+      insert.run(guildId,channelId,carryoverSlot,id,now+IDLE_MS);
+      moveRound.run(entry.channelId,round.id);
+      moveFire.run(entry.channelId,guildId,channelId);
+      const last=store.metadata(rollKey(table));
+      if(last)store.setMetadata(rollKey(entry),last);
+      removeRoll.run(rollKey(table));
+    });
+  }
+
+  function lobby({guildId, channelId, userId},now=Date.now()) {
+    importChatTable({guildId,channelId},now);
     const opened = list.all(guildId, channelId);
     return {
       balance: store.account(userId)?.balance ?? 1000,
-      tables: slots.map(slot => {
+      tables: [...slots,...opened.filter(row=>row.slot===carryoverSlot).map(row=>row.slot)].map(slot => {
         const row = opened.find(table => table.slot === slot);
         return {slot, open: !!row, point: row ? games.crapsStatus(tableContext(row))?.point || 0 : 0};
       }),
@@ -47,10 +68,10 @@ function createRoom(games) {
   }
 
   function enter({guildId, channelId, userId}, slot, now) {
-    if (!slots.includes(slot)) throw Error('Choose a table from the room.');
     return store.atomic(() => {
       const existing = list.all(guildId, channelId).find(row => row.slot === slot);
       if (existing) return view(existing, userId);
+      if (!slots.includes(slot)) throw Error('Choose a table from the room.');
       const instanceId = randomUUID();
       insert.run(guildId, channelId, slot, instanceId, now + IDLE_MS);
       return view(find.get(guildId, channelId, instanceId), userId);

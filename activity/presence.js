@@ -3,6 +3,7 @@ const IDLE_MS = 20000;
 const areas = new Map([
   ['casino','Lobby'], ['craps','Craps room'], ['blackjack','Blackjack'],
   ['roulette','Roulette'], ['keno','Keno'],
+  ['coinflip','Coin Flip'], ['baccarat','Baccarat'], ['duel','Duels'],
 ]);
 
 function createPresence(room) {
@@ -15,6 +16,10 @@ function createPresence(room) {
   }
   return {
     prune,
+    players(table,now) {
+      prune(now);
+      return [...(channels.get(JSON.stringify([table.guildId,table.channelId]))||[])].map(([id,person])=>({id,name:person.name}));
+    },
     visit({table,name}, body, now) {
       const area=areas.get(body?.game);
       if (!area) throw Error('Choose a casino game.');

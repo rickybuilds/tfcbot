@@ -80,6 +80,13 @@
 .keno-felt button.hit,#keno-balls li.hit{background:#ffda82;color:#302414;border-color:#ffda82}
 .keno-felt button.hit::after,#keno-balls li.hit::after{content:'✓';font-size:10px;position:absolute;right:3px;top:1px;line-height:1}
 #keno-balls li.hit{position:relative}
+#craps-chip{width:78px;margin:6px 0;color:inherit;background:#243932;border:1px solid #557160;border-radius:6px;padding:6px;font:inherit}
+#bets li>div,#duel-challenges li>div{display:flex;flex-wrap:wrap;gap:6px}
+#bets li select{max-width:none}
+#coinflip-result{text-align:center}
+#coinflip-face{display:grid;place-items:center;max-width:180px;min-height:80px;margin:auto;font:26px Georgia,serif;color:#ffe6a7}
+#baccarat-hands{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center}
+#duel-challenges li{padding:10px 0;border-bottom:1px solid #42544b;flex-wrap:wrap}
 .keno-payout{color:#d7dfd5}
 @media(max-width:600px){#bj-seats{grid-template-columns:repeat(3,minmax(0,1fr))}.keno-felt{grid-template-columns:repeat(8,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){#roulette-ball.spinning{animation:none}}

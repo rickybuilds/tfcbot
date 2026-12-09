@@ -8,10 +8,13 @@ const {options} = require('../predictions/crapsPanel');
 const {createRoom} = require('./room');
 const {createPresence} = require('./presence');
 const blackjack = require('./blackjack');
+const duels = require('./duels');
+const wagers = new Map([['/roulette','roulette'],['/keno','keno'],['/baccarat','baccarat'],['/coinflip','coinflip']]);
 const SESSION_MS = 2 * 60 * 60 * 1000;
 
 function state(games, table) {
   const {round, bets} = felt.snapshot(games, table);
+  const fire=round&&games.store.db.prepare('SELECT made_mask FROM point_craps_fire_hands WHERE guild_id=? AND channel_id=? AND active=1').get(table.guildId,table.channelId);
   const last = JSON.parse(games.store.metadata(felt.rollKey(table), 'null'));
   const payout = last && [
     ...(last.lineResults || []).filter(b => b.userId === table.userId).map(b => ({name: b.pick === 'dont' ? 'Don’t Pass' : 'Pass Line', amount: b.returned, stake: b.stake})),
@@ -23,16 +26,18 @@ function state(games, table) {
     shooter: round?.shooter === table.userId, dice: last?.dice || [],
     lastRoll: last ? {eventId: last.eventId, dice: last.dice, sum: last.sum, outcome: last.outcome, payout} : null,
     balance: games.store.account(table.userId)?.balance ?? 1000,
-    bets: bets.filter(b => b.user_id === table.userId).map(({kind, number, stake}) => ({kind, number, stake})),
+    bets: bets.filter(b => b.user_id === table.userId).map(({kind, number, stake, working}) => ({kind, number, stake, working})),
+    canCancel:round?.shooter===table.userId&&round.state==='open'&&!bets.some(b=>b.working&&b.kind!=='place'),
+    firePoints:[4,5,6,8,9,10].filter((_,i)=>fire?.made_mask&(1<<i)),
   };
 }
 
 function play(games, table, body) {
-  if (!/^[a-f0-9-]{36}$/.test(body.id) || !['roll', 'bet', 'take'].includes(body.action))
+  if (!/^[a-f0-9-]{36}$/.test(body.id) || !['roll', 'bet', 'take', 'working', 'cancel'].includes(body.action))
     throw Error('Choose a valid table action.');
   const context = {operationKey: 'activity:' + table.userId + ':' + body.id, actorId: table.userId, now: Date.now()};
-  const {action, pick, stake, revision} = body;
-  games.store.operation(context, JSON.stringify([table.guildId, table.channelId, action, pick, stake, revision]), () => {
+  const {action, pick, stake, revision, working} = body;
+  games.store.operation(context, JSON.stringify([table.guildId, table.channelId, action, pick, stake, revision,working,body.kind,body.number]), () => {
     const round = games.crapsStatus(table);
     if (felt.revision(round) !== revision) throw Error('Craps table changed. Check the point and try again.');
     const args = {...table, stake, context: {...context, operationKey: context.operationKey + ':apply'}};
@@ -40,14 +45,21 @@ function play(games, table, body) {
       if (!round) throw Error('Craps table has no active round.');
       return felt.roll(games, table, round.id, args.context);
     }
+    if(action==='cancel')return games.crapsCancel(args);
+    if(action==='take'||action==='working'){
+      const {kind,number}=body;
+      if (kind!==undefined&&(typeof kind!=='string'||number!=null&&!Number.isInteger(number)))throw Error('Choose a valid wager.');
+      const [legacyKind,legacyNumber]=typeof pick==='string'?pick.split('_'):[];
+      const wagerKind=kind??legacyKind;
+      const wagerNumber=kind===undefined&&legacyNumber!==undefined?Number(legacyNumber):number;
+      if(action==='working')return games.crapsWorking({...args,kind:wagerKind,number:wagerNumber,working});
+      if(wagerKind==='place')return games.crapsTake({...args,number:wagerNumber});
+      if(wagerKind==='dont')return games.crapsTakeLine(args);
+      return games.crapsTakeWager({...args,kind:wagerKind,number:wagerNumber});
+    }
     if (!options.has(pick)) throw Error('Choose a valid wager.');
     const [kind, target, oddsNumber] = pick.split('_');
     const number = target ? Number(target) : null;
-    if (action === 'take') {
-      if (kind === 'place') return games.crapsTake({...args, number});
-      if (pick === 'dont') return games.crapsTakeLine(args);
-      throw Error('Choose a removable wager.');
-    }
     if (pick === 'pass' || pick === 'dont') return games.crapsJoin({...args, pick});
     if (kind === 'place') return games.crapsPlace({...args, number});
     if (kind === 'odds') return games.crapsOdds({...args, target, number: oddsNumber ? Number(oddsNumber) : null});
@@ -127,10 +139,15 @@ function start(games, onBlackjackChange = () => {}) {
       if (!session || session.until <= Date.now()) return json(401, {error:'Launch the Activity from a casino command to sign in again.'});
       if (url === '/presence' && req.method === 'POST') {
         const body = await readBody(req);
-        return json(200, {players:presence.visit(session,body,Date.now())});
+        const now=Date.now();
+        return json(200, {players:presence.visit(session,body,now),incomingDuels:duels.incoming(games,session.table,now)});
       }
       if (url === '/blackjack' && req.method === 'GET') return json(200, blackjack.snapshot(games, session.table));
-      if (['/blackjack','/roulette','/keno'].includes(url) && req.method === 'POST') {
+      if (url === '/duel' && req.method === 'GET') {
+        const now=Date.now();
+        return json(200,duels.snapshot(games,session.table,presence.players(session.table,now),now));
+      }
+      if ((wagers.has(url)||url==='/duel'||url==='/blackjack') && req.method === 'POST') {
         const body = await readBody(req);
         if (!/^[a-f0-9-]{36}$/.test(body?.id || '')) throw Error('Choose a valid table action.');
         const context = {operationKey:`activity:${url}:${session.table.userId}:${body.id}`, actorId:session.table.userId, now:Date.now()};
@@ -139,10 +156,14 @@ function start(games, onBlackjackChange = () => {}) {
           onBlackjackChange(games.blackjackStatusById(id));
           return json(200, blackjack.snapshot(games, session.table));
         }
+        if(url==='/duel'){
+          const players=presence.players(session.table,context.now);
+          duels.play(games,session.table,body,players,context);
+          return json(200,duels.snapshot(games,session.table,players,context.now));
+        }
         const {pick,stake,bets,picks}=body;
         const args = {...session.table,pick,stake,bets,picks,context};
-        const result = url === '/keno' ? games.keno(args)
-          : body.bets === undefined ? games.roulette(args) : games.rouletteSpin(args);
+        const result = url==='/roulette'&&bets!==undefined ? games.rouletteSpin(args) : games[wagers.get(url)](args);
         return json(200, {...result, balance:games.store.account(session.table.userId).balance});
       }
       const joining = url === '/enter' && req.method === 'POST';
@@ -152,7 +173,7 @@ function start(games, onBlackjackChange = () => {}) {
       const body = joining || playing ? await readBody(req) : null;
       const now = Date.now();
       room.expire(now);
-      if (reading && !reading[1]) return json(200, room.lobby(session.table));
+      if (reading && !reading[1]) return json(200, room.lobby(session.table,now));
       let entry = joining ? room.enter(session.table, body.slot, now)
         : room.get(session.table, playing ? String(body.tableId ?? '') : reading[1]);
       if (!entry) return json(410, {error:'This table closed after 10 minutes idle. Any unresolved stakes were returned.'});
@@ -160,8 +181,8 @@ function start(games, onBlackjackChange = () => {}) {
       json(200, {...state(games, entry.table), tableId:entry.id, slot:entry.slot, deadline:entry.deadline});
     } catch (err) {
       if (url === '/session') console.warn('[craps activity] session setup failed', err.name);
-      if (['/blackjack','/roulette','/keno'].includes(url)) {
-        const safe = /^(Blackjack |Only the |A blackjack |No players |You already |Double |Split |Choose |Stake must|Insufficient funds|Point games are paused)/.test(err.message);
+      if (wagers.has(url)||url==='/duel'||url==='/blackjack') {
+        const safe = /^(Blackjack |Only the |A blackjack |No players |You already |Double |Split |Choose |Stake must|Insufficient funds|Point games are paused|Duel is no longer pending|Both players need)/.test(err.message);
         return json(400, {error:safe ? err.message : 'Unable to use the table right now.'});
       }
       json(400, {error:felt.publicError(err)});

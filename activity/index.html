@@ -2,6 +2,7 @@
 <body><main><header><h1>NoNamePUG <em>Casino</em></h1><div><small>Available points</small><strong id="balance">—</strong></div></header>
 <nav id="casino-games" aria-label="Casino games" hidden>
   <button data-game="casino">Lobby</button><button data-game="craps">Craps</button><button data-game="blackjack">Blackjack</button><button data-game="roulette">Roulette</button><button data-game="keno">Keno</button>
+  <button data-game="baccarat">Baccarat</button><button data-game="coinflip">Coin Flip</button><button data-game="duel">Duels</button>
 </nav>
 <details id="presence" hidden open>
   <summary id="presence-count">Players here</summary>
@@ -20,10 +21,10 @@
 <div class="lanes"><button data-pick="dontcome">Don’t Come</button><button class="come" data-pick="come">Come</button></div>
 <button class="field" data-pick="field"><span>② · 3 · 4 · 9 · 10 · 11 · ⑫</span>Field</button>
 <button class="dont" data-pick="dont">Don’t Pass Bar</button><button class="pass" data-pick="pass">Pass Line</button></section>
-<section class="tools"><div><small>Choose your chip</small><div id="chips"></div></div><button id="roll" disabled>Roll dice</button></section>
+<section class="tools"><div><small>Choose your chip</small><div id="chips"></div><label>Custom chip <input id="craps-chip" type="number" inputmode="numeric" min="1" max="1000" step="1" value="10"></label></div><button id="roll" disabled>Roll dice</button></section>
 <p id="notice" role="status">Opening your table…</p>
 <details><summary>Odds & proposition bets</summary><div class="advanced"><select id="extras" aria-label="Additional wager"></select><button id="extraBet">Place bet</button></div></details>
-<section class="wagers"><h2>Your wagers</h2><ul id="bets"></ul></section></div>
+<section class="wagers"><h2>Your wagers</h2><ul id="bets"></ul><button id="craps-cancel" hidden>Cancel round and refund wagers</button></section></div>
 <section id="blackjack" class="casino-game" aria-labelledby="bj-title" hidden>
   <h2 id="bj-title">Blackjack</h2>
   <div class="felt bj-felt">
@@ -85,6 +86,37 @@
   </div>
   <div class="felt keno-felt" id="keno-grid" aria-label="Keno numbers"></div>
   <p class="keno-payout" id="keno-payout"></p>
+</section>
+<section id="coinflip" class="casino-game" aria-labelledby="coinflip-title" hidden>
+  <h2 id="coinflip-title">Coin Flip</h2>
+  <div class="felt" id="coinflip-result"><strong id="coinflip-face">Pick a side</strong></div>
+  <div class="casino-controls">
+    <label>Wager <input id="coinflip-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></label>
+    <button data-pick-coinflip="heads">Heads</button><button data-pick-coinflip="tails">Tails</button>
+  </div>
+  <p id="coinflip-status" role="status"></p>
+</section>
+<section id="baccarat" class="casino-game" aria-labelledby="baccarat-title" hidden>
+  <h2 id="baccarat-title">Baccarat</h2>
+  <div class="felt" id="baccarat-hands">
+    <section><h3>Player</h3><div id="baccarat-player" class="cards"></div><small id="baccarat-player-total"></small></section>
+    <section><h3>Banker</h3><div id="baccarat-banker" class="cards"></div><small id="baccarat-banker-total"></small></section>
+  </div>
+  <div class="casino-controls">
+    <label>Wager <input id="baccarat-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></label>
+    <button data-pick-baccarat="player">Player</button><button data-pick-baccarat="banker">Banker</button><button data-pick-baccarat="tie">Tie</button>
+  </div>
+  <p id="baccarat-status" role="status"></p>
+</section>
+<section id="duel" class="casino-game" aria-labelledby="duel-title" hidden>
+  <h2 id="duel-title">Duels</h2>
+  <div class="casino-controls">
+    <label>Opponent <select id="duel-opponent"><option value="">Choose a player</option></select></label>
+    <label>Wager <input id="duel-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></label>
+    <button id="duel-challenge" disabled>Send challenge</button>
+  </div>
+  <p id="duel-status" role="status">Challenge another player in this Casino.</p>
+  <ul id="duel-challenges"></ul>
 </section>
 </main>
 <script>

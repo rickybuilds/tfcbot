@@ -390,7 +390,7 @@ if (config.pointGamesEnabled) {
     handlePointGameInteraction(interaction).catch(error => {
       console.error("[point games] interaction failure", error);
       if (!interaction.replied && !interaction.deferred)
-        interaction.reply({ content: "Unable to open the craps Activity. Please try again.", flags: 64 })
+        interaction.reply({ content: "Unable to use the Casino Activity. Please try again.", flags: 64 })
           .catch(replyError => console.error("[point games] error reply failed", replyError));
     });
   });

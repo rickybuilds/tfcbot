@@ -1,5 +1,6 @@
 import {DiscordSDK} from '@discord/embedded-app-sdk';
 import {casinoGames} from './casinoGames';
+import {setupSideGames} from './sideGames';
 const el=id=>document.getElementById(id);
 const roomNotice=el('room-notice');
 const nums=[4,5,6,8,9,10];
@@ -50,12 +51,16 @@ for(const n of nums){option('lay_'+n,'Lay '+n);option('odds_come_'+n,'Come odds 
 for(const n of [4,6,8,10])option('hardway_'+n,'Hard '+n);
 for(const n of [2,3,11,12])option('prop_'+n,'Roll '+n);
 for(const n of [5,10,25,50,100,500,1000]){
-  const b=document.createElement('button');b.textContent=n;b.onclick=()=>{chip=n;draw()};el('chips').append(b);
+  const b=document.createElement('button');b.textContent=n;b.onclick=()=>{chip=n;el('craps-chip').value=n;draw()};el('chips').append(b);
 }
+el('craps-chip').oninput=()=>{chip=el('craps-chip').valueAsNumber;draw();};
 function key(b){return b.number ? b.kind+'_'+b.number : b.kind;}
+const removable=new Set(['place','dont','field','prop','anycraps','horn','fire','hardway','lay','dontcome','odds_pass','odds_dont','odds_come','odds_dontcome']);
+const switchable=new Set(['place','hardway','lay','odds_pass','odds_dont','odds_come','odds_dontcome']);
 function draw(){
   el('back').disabled=pending;
-  for(const b of el('chips').children)b.setAttribute('aria-pressed',Number(b.textContent)===chip);
+  for(const b of el('chips').children){b.setAttribute('aria-pressed',Number(b.textContent)===chip);b.disabled=pending;}
+  el('craps-chip').disabled=pending;
   for(const b of document.querySelectorAll('[data-pick]')){
     const k=b.dataset.pick, place=k.startsWith('place_'),line=['pass','dont'].includes(k);
     b.disabled=!current||pending||(line?!!current.point:place||['come','dontcome'].includes(k)?!current.point:!current.active);
@@ -65,13 +70,26 @@ function draw(){
     if(total){const tag=document.createElement('span');tag.className='amount';tag.textContent=total.toLocaleString();b.append(tag);}
   }
   el('roll').disabled=!current?.active||pending;el('extraBet').disabled=!current?.active||pending;
+  el('craps-cancel').hidden=!current?.canCancel;
+  el('craps-cancel').disabled=pending;
   if(!current)return;
   el('phase').textContent=(current.point?'Point on · '+current.point:'Puck off · Come-out')+(current.shooter?' · You shoot':'');
+  if(current.firePoints?.length)el('phase').textContent+=' · Fire: '+current.firePoints.join(', ');
   if(!rolling)showDice(current.dice);
   el('balance').textContent=current.balance.toLocaleString();el('bets').replaceChildren();
   for(const w of current.bets){
     const li=document.createElement('li');li.textContent=(names.get(key(w))||[w.kind,w.number].filter(Boolean).join(' '))+' · '+w.stake.toLocaleString()+' pts';
-    if(w.kind==='place'||w.kind==='dont'){const b=document.createElement('button');b.textContent='Take down';b.disabled=pending;b.onclick=()=>act('take',key(w));li.append(b);}
+    const controls=document.createElement('div');
+    if(switchable.has(w.kind)){
+      const select=document.createElement('select');
+      select.setAttribute('aria-label','Working state for '+key(w));
+      for(const mode of ['auto','on','off'])select.add(new Option(mode,mode,false,w.working===mode));
+      select.disabled=pending;
+      select.onchange=()=>act('working',undefined,{kind:w.kind,number:w.number,working:select.value});
+      controls.append(select);
+    }
+    if(removable.has(w.kind)){const b=document.createElement('button');b.textContent='Take down';b.disabled=pending;b.onclick=()=>act('take',undefined,{kind:w.kind,number:w.number});controls.append(b);}
+    if(controls.childElementCount)li.append(controls);
     el('bets').append(li);
   }
   if(!current.bets.length)el('bets').textContent='No chips down.';
@@ -83,16 +101,17 @@ async function api(route, body){
 const tableRows=new Map();
 function drawRoom(data){
   el('balance').textContent=data.balance.toLocaleString();
+  for(const [slot,{row}] of tableRows)if(!data.tables.some(table=>table.slot===slot)){row.remove();tableRows.delete(slot);}
   for(const {slot,open,point} of data.tables){
     if(!tableRows.has(slot)){
       const row=document.createElement('li'), body=document.createElement('div');
       const title=document.createElement('strong'), status=document.createElement('small');
       const button=document.createElement('button');
-      title.textContent='Table '+slot;
+      title.textContent=slot===4?'Carryover table':'Table '+slot;
       button.setAttribute('aria-label','Open or join table '+slot);
       button.onclick=()=>enter(slot);
       body.append(title,status);row.append(body,button);el('tables').append(row);
-      tableRows.set(slot,{status,button});
+      tableRows.set(slot,{row,status,button});
     }
     const {status,button}=tableRows.get(slot);
     status.textContent=open?(point?'Point '+point:'Come-out'):'Available';
@@ -113,7 +132,7 @@ async function enter(slot){
   try{
     current=await api('enter',{slot});tableId=current.tableId;lastSeenRoll=current.lastRoll?.eventId;
     el('room').hidden=true;el('table').hidden=false;
-    el('table-title').textContent='Table '+slot;
+    el('table-title').textContent=slot===4?'Carryover table':'Table '+slot;
     el('notice').textContent='Select a chip, then tap a wager.';
     el('table-title').focus();
     void syncPresence();
@@ -136,16 +155,16 @@ async function sync(){
     else el('room-notice').textContent=e.message;
   }}finally{polling=false;}
 }
-async function act(action,pick){
-  if(!current||pending)return;pending=true;generation++;draw();
+async function act(action,pick,fields={}){
+  if(!current||pending||(action==='bet'&&!el('craps-chip').reportValidity()))return;pending=true;generation++;draw();
   const animation=action==='roll'?animateDice():null;
   try{
-    current=await api('play',{tableId,action,pick,stake:chip,id:crypto.randomUUID(),revision:current.revision});
+    current=await api('play',{tableId,action,pick,stake:chip,id:crypto.randomUUID(),revision:current.revision,...fields});
     if(animation)await animation;
     if(action==='roll'){
       lastSeenRoll=current.lastRoll?.eventId;
       showDice(current.dice);describeRoll(current.lastRoll);
-    }else el('notice').textContent=action==='take'?'Wager returned.':chip+' pts added to '+names.get(pick)+'.';
+    }else el('notice').textContent={take:'Wager returned.',working:'Wager setting updated.',cancel:'Round cancelled. Wagers returned.'}[action]||chip+' pts added to '+names.get(pick)+'.';
   }catch(e){
     if(animation)await animation;
     if(e.status===410)backToRoom(e.message);
@@ -154,15 +173,18 @@ async function act(action,pick){
 }
 for(const b of document.querySelectorAll('[data-pick]'))b.onclick=()=>act('bet',b.dataset.pick);
 el('roll').onclick=()=>act('roll');el('extraBet').onclick=()=>act('bet',el('extras').value);
+el('craps-cancel').onclick=()=>{if(confirm('Cancel this round and return the wagers?'))void act('cancel');};
 draw();
 const otherGames=casinoGames(api, value=>{el('balance').textContent=value.toLocaleString();});
+const sideGames=setupSideGames(api,value=>{el('balance').textContent=value.toLocaleString();});
 const gameButtons=[...el('casino-games').querySelectorAll('button')];
 let checkingPresence=false, lastRoster;
 async function syncPresence(){
   if(checkingPresence||!session)return;
   checkingPresence=true;
   try{
-    const {players}=await api('presence',{game:activeGame,tableId:activeGame==='craps'?tableId:null});
+    const {players,incomingDuels}=await api('presence',{game:activeGame,tableId:activeGame==='craps'?tableId:null});
+    el('casino-games').querySelector('[data-game=duel]').textContent=incomingDuels?'Duels ('+incomingDuels+')':'Duels';
     const roster=JSON.stringify(players);
     if(roster===lastRoster)return;
     lastRoster=roster;
@@ -181,23 +203,25 @@ async function syncPresence(){
   }finally{checkingPresence=false;}
 }
 async function selectGame(game){
-  if(!['casino','craps','blackjack','roulette','keno'].includes(game))game='craps';
+  if(!gameButtons.some(button=>button.dataset.game===game))game='casino';
   if(activeGame==='craps'&&pending)return;
   activeGame=game;
   generation++;
   el('room').hidden=game!=='craps'||!!tableId;
   el('table').hidden=game!=='craps'||!tableId;
   el('casino-home').hidden=game!=='casino';
-  for(const name of ['blackjack','roulette','keno'])el(name).hidden=game!==name;
+  for(const name of ['blackjack','roulette','keno','coinflip','baccarat','duel'])el(name).hidden=game!==name;
   for(const button of gameButtons)button.setAttribute('aria-pressed',button.dataset.game===game);
   void syncPresence();
   if(game==='blackjack')await otherGames.pollBlackjack();
   else if(game==='craps')await sync();
+  else if(game==='duel')await sideGames.poll();
 }
 for(const button of gameButtons)button.onclick=()=>void selectGame(button.dataset.game);
 async function connect(){
   const {clientId,maxStake}=await startupStep('load the casino settings',()=>api('config'));
   otherGames.setLimit(maxStake);
+  sideGames.setLimit(maxStake);
   const sdk=await startupStep('connect to Discord',async()=>{
     const client=new DiscordSDK(clientId);
     await client.ready();
@@ -213,7 +237,7 @@ async function connect(){
   el('casino-games').hidden=false;
   await selectGame(auth.game || 'craps');
   setInterval(syncPresence,5000);
-  setInterval(()=>activeGame==='blackjack'?otherGames.pollBlackjack():sync(),2000);
+  setInterval(()=>activeGame==='blackjack'?otherGames.pollBlackjack():activeGame==='duel'?sideGames.poll():sync(),2000);
 }
 async function startupStep(step, run){
   roomNotice.textContent=`Waiting to ${step}…`;

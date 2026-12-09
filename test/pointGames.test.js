@@ -22,6 +22,38 @@ test('Casino presence deduplicates pop-outs, validates table locations and drops
  assert.equal(presence.visit(b,{game:'keno'},21000).length,1);
  assert.throws(()=>presence.visit(a,{game:'invented'},22000),/Choose a casino game/);
 });
+test('casino chat registers one launch command and redirects retired betting buttons',async t=>{
+ const {games,store}=setup(t);
+ const registry=new Map(),messages=[];
+ const handle=require('../predictions/gameCommands').register(registry,games,{casinoChannelId:'casino'});
+ const message={id:'1',author:{id:'1'},guild:{id:'g'},channel:{id:'outside',send:async response=>messages.push(response)}};
+ for(const name of ['coinflip','baccarat','duel','roulette','craps','blackjack','bj','keno'])assert.equal(registry.has(name),false);
+ await registry.get('casino')(message,[]);
+ assert.equal(messages.length,0);
+ message.channel.id='casino';
+ await registry.get('casino')(message,[]);
+ assert.match(messages[0].content,/Casino Activity/);
+ await handle({isButton:()=>true,customId:'point-craps:roll:1',reply:async response=>messages.push(response)});
+ assert.match(messages[1].content,/!casino/);
+ assert.equal(messages[1].ephemeral,true);
+ assert.equal(store.account('1'),undefined);
+});
+test('Activity duels expose only participants and record each result on the same points ledger',t=>{
+ const {games,store}=setup(t);
+ const {play,snapshot}=require('../activity/duels');
+ const table=userId=>({guildId:'g',channelId:'c',userId});
+ const players=[{id:'a',name:'Alex'},{id:'b',name:'Bex'},{id:'c',name:'Cam'}];
+ games.coinflip({userId:'b',pick:'heads',stake:1,context:ctx('warm-up',999,'b')});
+ const challenge=play(games,table('a'),{action:'challenge',opponentId:'b',stake:10},players,ctx('new-duel'));
+ assert.deepEqual(play(games,table('a'),{action:'challenge',opponentId:'b',stake:10},[],ctx('new-duel')),challenge);
+ assert.equal(snapshot(games,table('c'),players,1001).challenges.length,0);
+ assert.equal(snapshot(games,table('b'),players,1001).challenges[0].incoming,true);
+ assert.throws(()=>play(games,table('c'),{action:'accept',challengeId:challenge.id},players,ctx('wrong-account',1002,'c')),/opponent/);
+ play(games,table('b'),{action:'accept',challengeId:challenge.id},players,ctx('accept-duel',1003,'b'));
+ assert.equal(snapshot(games,table('a'),players,1003).challenges[0].outcome,'duel_win');
+ assert.equal(snapshot(games,table('b'),players,1003).challenges[0].outcome,'duel_loss');
+ assert.equal(store.assertAccounting(),true);
+});
 test("roulette pays standard single-zero bets and allows immediate repeat spins",t=>{
  const {store,games}=setup(t,()=>1);
  const first=games.roulette({guildId:"g",userId:"a",pick:"red",stake:100,context:ctx("one")});
@@ -87,14 +119,6 @@ test("duel requires targeted acceptance, checks both balances and pays only once
  assert.equal(store.assertAccounting(),true);
 });
 
-test("Discord games accept commands and display roulette result without exposing bank balance",async t=>{
- const {store,games}=setup(t,()=>0),{register}=require('../predictions/gameCommands');
- const registry=new Map(),messages=[];register(registry,games,{clock:()=>1000,casinoChannelId:'casino'});
- const msg={id:'1',guild:{id:'g'},author:{id:'a'},channel:{id:'casino',send:async p=>messages.push(p)}};
- await registry.get('roulette')(msg,['red','10']);
- assert.match(messages[0].content,/green/i);assert.match(messages[0].content,/0 points returned/i);
- assert.doesNotMatch(messages[0].content,/balance/i);assert.equal(store.account('a').balance,990);
-});
 test("expired duels do not transfer points",t=>{
  const {store,games}=setup(t);games.challenge({guildId:'g',userId:'a',opponentId:'b',stake:10,context:ctx('d')});
  assert.throws(()=>games.accept({guildId:'g',userId:'b',challengeId:'d',context:ctx('late',121000,'b')}),/pending/i);
@@ -146,39 +170,7 @@ test('give command sends points to a mentioned player',async t=>{
  assert.match(messages[0].content,/50 points/i);assert.doesNotMatch(messages[0].content,/balance/i);
 });
 
-test('duel challenge presents an accept button and only the intended player can use it',async t=>{
- const {store,games}=setup(t,()=>0),{register}=require('../predictions/gameCommands');
- const registry=new Map(),messages=[];const handleInteraction=register(registry,games,{clock:()=>1000,casinoChannelId:'casino'});
- const msg={id:'123',guild:{id:'g'},author:{id:'1'},mentions:{users:{first:()=>({id:'2',bot:false})}},channel:{id:'casino',send:async p=>messages.push(p)}};
- await registry.get('duel')(msg,['<@2>','10']);
- const button=messages[0].components[0].components[0];assert.equal(button.label,'Accept Duel');
- let reply,update;
- const interaction={id:'200',customId:button.custom_id,guildId:'g',user:{id:'3'},isButton:()=>true,reply:async p=>{reply=p},update:async p=>{update=p}};
- await handleInteraction(interaction);assert.match(reply.content,/opponent/i);assert.equal(reply.ephemeral,true);assert.equal(store.account('1').balance,1000);
- interaction.id='201';interaction.user.id='2';reply=undefined;
- await handleInteraction(interaction);assert.match(update.content,/won 10 points/i);assert.deepEqual(update.components,[]);
- assert.equal(store.account('1').balance,1010);assert.equal(store.account('2').balance,990);assert.equal(store.assertAccounting(),true);
-});
-test('expired duel button cannot settle a challenge',async t=>{
- const {store,games}=setup(t),{register}=require('../predictions/gameCommands');let now=1000,reply;
- const registry=new Map(),messages=[];const handleInteraction=register(registry,games,{clock:()=>now,casinoChannelId:'casino'});
- await registry.get('duel')({id:'123',guild:{id:'g'},author:{id:'1'},mentions:{users:{first:()=>({id:'2',bot:false})}},channel:{id:'casino',send:async p=>messages.push(p)}},['<@2>','10']);
- now=121000;await handleInteraction({id:'202',customId:messages[0].components[0].components[0].custom_id,guildId:'g',user:{id:'2'},isButton:()=>true,reply:async p=>{reply=p}});
- assert.match(reply.content,/no longer pending/i);assert.equal(store.account('1').balance,1000);assert.equal(store.assertAccounting(),true);
-});
 
-test('only challenged player can decline a duel without changing points',async t=>{
- const {store,games}=setup(t),{register}=require('../predictions/gameCommands');const registry=new Map(),messages=[];
- const handle=register(registry,games,{clock:()=>1000,casinoChannelId:'casino'});
- await registry.get('duel')({id:'123',guild:{id:'g'},author:{id:'1'},mentions:{users:{first:()=>({id:'2',bot:false})}},channel:{id:'casino',send:async p=>messages.push(p)}},['<@2>','10']);
- const button=messages[0].components[0].components.find(b=>b.label==='Decline Duel');assert.ok(button);
- let reply,update;const i={id:'201',customId:button.custom_id,guildId:'g',user:{id:'3'},isButton:()=>true,reply:async p=>{reply=p},update:async p=>{update=p}};
- await handle(i);assert.match(reply.content,/opponent/i);assert.equal(reply.ephemeral,true);
- i.id='202';i.user.id='2';await handle(i);assert.match(update.content,/declined/i);assert.deepEqual(update.components,[]);
- assert.equal(store.account('1').balance,1000);assert.equal(store.account('2'),undefined);
- assert.throws(()=>games.accept({guildId:'g',userId:'2',challengeId:'game:123',context:ctx('later',1001,'2')}),/no longer pending/i);
- assert.equal(store.assertAccounting(),true);
-});
 
 function baccaratDraws(ranks){
  const shoe=Array.from({length:416},(_,i)=>Math.floor(i/32)+1);let pos=0;
@@ -199,12 +191,6 @@ test('baccarat draws the player and banker third cards according to the tableau'
  const next=setup(t,baccaratDraws([2,2,3,1,7,4])).games.baccarat({userId:'a',pick:'banker',stake:10,context:ctx('draw2')});
  assert.equal(next.banker.length,3);assert.equal(next.bankerTotal,7);
 });
-test('baccarat command displays hands and outcome, and respects pause',async t=>{
- const {games,store}=setup(t,baccaratDraws([4,2,4,3])),registry=new Map(),messages=[];require('../predictions/gameCommands').register(registry,games,{clock:()=>1000,casinoChannelId:'casino'});
- const msg={id:'b1',guild:{id:'g'},author:{id:'a'},channel:{id:'casino',send:async p=>messages.push(p)}};
- await registry.get('baccarat')(msg,['player','100']);assert.match(messages[0].content,/player.*8/i);assert.match(messages[0].content,/banker.*5/i);assert.match(messages[0].content,/200 points returned/i);assert.doesNotMatch(messages[0].content,/balance/i);
- store.setMetadata('paused','1');msg.id='b2';await registry.get('baccarat')(msg,['player','10']);assert.match(messages[1].content,/paused/i);assert.equal(store.assertAccounting(),true);
-});
 
 test('baccarat banker third-card decisions follow the complete tableau',t=>{
  for(let banker=0;banker<=7;banker++)for(let third=0;third<=9;third++){
@@ -222,27 +208,9 @@ test('baccarat rejects invalid bets and insufficient funds without ledger change
  assert.throws(()=>games.baccarat({userId:'a',pick:'player',stake:10,context:ctx('funds')}),/funds/i);
  assert.equal(store.account('a').balance,0);assert.equal(store.assertAccounting(),true);
 });
-test('casino commands are ignored outside the configured channel and when configuration is missing',async t=>{
- const {store,games}=setup(t),{register}=require('../predictions/gameCommands');
- const outputs=[],registry=new Map();register(registry,games,{clock:()=>1000,casinoChannelId:'casino'});
- const msg={id:'801',guild:{id:'g'},author:{id:'1'},channel:{id:'elsewhere',send:async p=>outputs.push(p)},mentions:{users:{first:()=>({id:'2',bot:false})}}};
- for(const [name,args] of [['baccarat',['player','10']],['roulette',['red','10']],['coinflip',['heads','10']],['duel',['<@2>','10']],['duel',['accept','123']]])await registry.get(name)(msg,args);
- assert.equal(outputs.length,0);assert.equal(store.account('1'),undefined);
- msg.channel.id='casino';await registry.get('roulette')(msg,['red','10']);assert.equal(outputs.length,1);assert.equal(store.account('1').balance,990);
- const unconfigured=new Map();register(unconfigured,games,{clock:()=>1000});msg.id='802';await unconfigured.get('coinflip')(msg,['heads','10']);assert.equal(outputs.length,1);assert.equal(store.account('1').balance,990);
-});
 test('give remains available outside the casino channel',async t=>{
  const {store,games}=setup(t),{register}=require('../predictions/gameCommands');const registry=new Map(),outputs=[];
  register(registry,games,{casinoChannelId:'casino',clock:()=>1000});
  const msg={id:'803',guild:{id:'g'},author:{id:'1'},channel:{id:'elsewhere',send:async p=>outputs.push(p)},mentions:{users:{first:()=>({id:'2',bot:false})}}};
  await registry.get('give')(msg,['<@2>','10']);assert.equal(outputs.length,1);assert.equal(store.account('1').balance,990);assert.equal(store.account('2').balance,1010);
-});
-
-test('each casino game works in the configured channel',async t=>{
- const {store,games}=setup(t,()=>0),{register}=require('../predictions/gameCommands');const registry=new Map(),outputs=[];
- register(registry,games,{casinoChannelId:'casino',clock:()=>1000});
- const msg={id:'901',guild:{id:'g'},author:{id:'1'},channel:{id:'casino',send:async p=>outputs.push(p)},mentions:{users:{first:()=>({id:'2',bot:false})}}};
- await registry.get('roulette')(msg,['0','10']);msg.id='902';await registry.get('coinflip')(msg,['heads','10']);msg.id='903';await registry.get('duel')(msg,['<@2>','10']);
- assert.equal(outputs.length,3);assert.match(outputs[0].content,/wheel/i);assert.match(outputs[1].content,/heads/i);assert.equal(outputs[2].components[0].components.length,2);
- assert.equal(store.assertAccounting(),true);
 });
