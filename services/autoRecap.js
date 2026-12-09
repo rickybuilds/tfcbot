@@ -32,42 +32,37 @@ function getLiveStatePath(serverKey, dir = "/root/tfcbot") {
   return path.join(dir, `live_${serverKey}.json`);
 }
 
-function saveLiveState(a, dir) {
+function liveSnapshot(a) {
+  return {
+    active: true,
+    match_id: a.matchId,
+    map: a.map,
+    round: Math.min((a.half || 0) + 1, 2),
+    armedAt: a.t0,
+    lastMapSeen: a.lastMapSeen,
+    mapStartTime: a.mapStartTime || null,
+    mapInterrupted: a.mapInterrupted,
+    team1Starts: a.team1Starts,
+    team1StartsForced: a.team1StartsForced,
+    team1StartsReason: a.team1StartsReason,
+    voiceArmed: Boolean(a.voiceArmed),
+    files: a.files,
+    halfScores: a.halfScores || [],
+    liveCaps: a.liveCaps || 0,
+    currentScore: a.liveScore || 0,
+    savedScore: (a.halfScores || []).reduce((sum, half) => {
+      return sum + Number(half.blue || 0) + Number(half.red || 0);
+    }, 0),
+    lastCap: a.lastCap || null,
+    events: a.liveEvents || [],
+    updated_at: Math.floor(Date.now() / 1000),
+  };
+}
+
+function saveLiveState(serverKey, snapshot, dir) {
   try {
-
-    const state = {
-      active: true,
-      match_id: a.matchId,
-      map: a.map,
-      round: Math.min((a.half || 0) + 1, 2),
-      armedAt: a.t0,
-      lastMapSeen: a.lastMapSeen,
-      mapStartTime: a.mapStartTime || null,
-      mapInterrupted: a.mapInterrupted,
-      team1Starts: a.team1Starts,
-      team1StartsForced: a.team1StartsForced,
-      team1StartsReason: a.team1StartsReason,
-      voiceArmed: Boolean(a.voiceArmed),
-      files: a.files,
-
-      halfScores: a.halfScores || [],
-
-      liveCaps: a.liveCaps || 0,
-      currentScore: a.liveScore || 0,
-
-      savedScore:
-        (a.halfScores || []).reduce((sum, h) => {
-          return sum + Number(h.blue || 0) + Number(h.red || 0);
-        }, 0),
-
-      lastCap: a.lastCap || null,
-      events: a.liveEvents || [],
-
-      updated_at: Math.floor(Date.now()/1000)
-    };
-
-    const file = getLiveStatePath(a.serverKey, dir);
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify(state, null, 2));
+    const file = getLiveStatePath(serverKey, dir);
+    fs.writeFileSync(`${file}.tmp`, snapshot);
     fs.renameSync(`${file}.tmp`, file);
 
   } catch(err) {
@@ -180,8 +175,36 @@ function determineServerKey(serverRef) {
 
 function attachAutoRecap(ctx, options = {}) {
   const { client } = ctx;
-  const writeLiveState = match => saveLiveState(match, options.liveStateDir);
-  const clearLiveState = key => resetLiveState(key, options.liveStateDir);
+  const db = ctx.matchesStore.db;
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS pickup_recap_checkpoints (
+      server_key TEXT PRIMARY KEY,
+      snapshot TEXT NOT NULL
+    )
+  `);
+  const getCheckpoint = db.prepare("SELECT snapshot FROM pickup_recap_checkpoints WHERE server_key = ?");
+  const saveCheckpoint = db.prepare(`
+    INSERT INTO pickup_recap_checkpoints (server_key, snapshot) VALUES (?, ?)
+    ON CONFLICT(server_key) DO UPDATE SET snapshot = excluded.snapshot
+  `);
+  const deleteCheckpoint = db.prepare("DELETE FROM pickup_recap_checkpoints WHERE server_key = ?");
+  function writeLiveState(match) {
+    const snapshot = JSON.stringify(liveSnapshot(match), null, 2);
+    try {
+      saveCheckpoint.run(match.serverKey, snapshot);
+    } catch (err) {
+      console.error(`[autoRecap] Checkpoint save failed for ${match.matchId}:`, err.message);
+    }
+    saveLiveState(match.serverKey, snapshot, options.liveStateDir);
+  }
+  function clearLiveState(key) {
+    try {
+      deleteCheckpoint.run(key);
+    } catch (err) {
+      console.error(`[autoRecap] Checkpoint clear failed on ${key}:`, err.message);
+    }
+    resetLiveState(key, options.liveStateDir);
+  }
   const rconCommand = options.runRconCommand || runRconCommand;
   const voiceStart = options.startVoiceBots || startVoiceBots;
   const voiceStop = options.stopVoiceBots || stopVoiceBots;
@@ -211,19 +234,33 @@ function attachAutoRecap(ctx, options = {}) {
       SELECT * FROM matches WHERE status = 'in_progress' AND created_at >= ?
       ORDER BY created_at DESC, match_id DESC
     `).all(Math.floor(Date.now() / 1000) - ttlMin * 60);
+    console.log(`[autoRecap] Checking ${rows.length} recent in_progress pickup(s) for recovery`);
     const seen = new Set();
     for (const row of rows) {
       const matchId = String(row.match_id);
-      if (!row.server_name || !row.map_name) continue;
+      if (!row.server_name || !row.map_name) {
+        console.warn(`[autoRecap] Cannot resume ${matchId}: missing assigned server or map`);
+        continue;
+      }
       const assignedServer = state.servers.find(server => server.name.toLowerCase() === row.server_name.toLowerCase());
       const serverKey = determineServerKey(assignedServer?.ip || row.server_name);
-      if (!serverKey || rconCfg[serverKey]?.trackingOnly || armed.has(serverKey) || seen.has(serverKey)) continue;
+      if (!serverKey || rconCfg[serverKey]?.trackingOnly) {
+        console.warn(`[autoRecap] Cannot resume ${matchId}: assigned pickup server could not be resolved`);
+        continue;
+      }
+      if (armed.has(serverKey) || seen.has(serverKey)) continue;
       seen.add(serverKey);
 
       try {
-        const live = JSON.parse(fs.readFileSync(getLiveStatePath(serverKey, options.liveStateDir), "utf8"));
+        const checkpoint = getCheckpoint.get(serverKey);
+        const live = JSON.parse(checkpoint?.snapshot ??
+          fs.readFileSync(getLiveStatePath(serverKey, options.liveStateDir), "utf8"));
         const halfScores = live.halfScores;
-        if (live.active !== true || String(live.match_id) !== matchId || live.map !== row.map_name ||
+        if (live.active !== true) {
+          console.warn(`[autoRecap] Cannot resume ${matchId}: no active checkpoint on ${serverKey}`);
+          continue;
+        }
+        if (String(live.match_id) !== matchId || live.map !== row.map_name ||
             !Array.isArray(halfScores) || halfScores.length > 1 ||
             !halfScores.every(score => Number.isFinite(score?.blue) && Number.isFinite(score?.red))) {
           console.warn(`[autoRecap] Cannot resume ${matchId}: live snapshot does not match an unfinished pickup`);
@@ -233,7 +270,10 @@ function attachAutoRecap(ctx, options = {}) {
         const server = assignedServer || state.servers.find(candidate => determineServerKey(candidate.ip) === serverKey);
         const entry = rconCfg[serverKey];
         const serverIp = server?.ip || (entry.host && `${entry.host}:${entry.port}`);
-        if (!serverIp || state.lockedServers.has(serverIp)) continue;
+        if (!serverIp || state.lockedServers.has(serverIp)) {
+          console.warn(`[autoRecap] Cannot resume ${matchId}: endpoint is missing or already locked`);
+          continue;
+        }
 
         const blue = JSON.parse(row.blue_ids);
         const red = JSON.parse(row.red_ids);
@@ -244,7 +284,10 @@ function attachAutoRecap(ctx, options = {}) {
         const order = resolveTeam1Starts(readTeam1Starts(ctx.settings), mapConfig, row.mode);
         const t0 = live.armedAt || row.created_at * 1000;
         const remaining = t0 + ttlMin * 60_000 - Date.now();
-        if (remaining <= 0) continue;
+        if (remaining <= 0) {
+          console.warn(`[autoRecap] Cannot resume ${matchId}: checkpoint expired`);
+          continue;
+        }
         const legacy = !Object.hasOwn(live, "lastMapSeen");
         const match = {
           matchId, serverKey, serverIp, serverName: row.server_name, map: row.map_name,

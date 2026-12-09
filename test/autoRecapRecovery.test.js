@@ -72,4 +72,17 @@ test("startup restores a second-half pickup and its locks without touching the s
 
   await recap.onEvent({ type: "logfile", serverKey: "east", file: "L1209001.log" });
   assert.deepEqual(JSON.parse(fs.readFileSync(liveFile)).files, ["L1209001.log"]);
+
+  clearTimeout(match.timeout);
+  armed.clear();
+  state.lockedServers.clear();
+  state.lockedPlayers.clear();
+  fs.writeFileSync(liveFile, JSON.stringify({ active: false }));
+  recap.restoreActiveMatches();
+  assert.deepEqual(armed.get("east")?.halfScores, [{ blue: 30, red: 10 }]);
+  assert.deepEqual(armed.get("east")?.files, ["L1209001.log"]);
+
+  recap.disarmByIp("east");
+  recap.restoreActiveMatches();
+  assert.equal(armed.size, 0);
 });
