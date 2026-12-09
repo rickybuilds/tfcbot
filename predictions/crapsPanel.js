@@ -47,4 +47,4 @@ async function handle(i,games,casinoChannelId,clock,rollText,refresh=async()=>{}
   throw new Error('Craps control is invalid');
  }catch(e){const safe=/^(Craps |Choose |Stake must|Insufficient funds|Only the shooter|Point games are paused)/.test(e.message||'')?e.message:'Unable to use the craps table right now.';await i.reply({content:safe,ephemeral:true});return true;}
 }
-module.exports={panel,handle};
+module.exports={panel,handle,options};

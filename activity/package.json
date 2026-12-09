@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "@discord/embedded-app-sdk": "^2.5.0",
+    "esbuild": "^0.28.2"
+  },
+  "scripts": {
+    "build": "esbuild client.js --bundle --minify --outfile=dist/app.js"
+  }
+}

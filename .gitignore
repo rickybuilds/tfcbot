@@ -191,3 +191,8 @@ parser/upstream/test/__snapshots__/parser-stats.test.ts.snap
 parser/upstream/test/__snapshots__/parser-events.test.ts.snap
 
 !/test/addcap.test.js
+
+# Discord Activity dependencies and generated browser bundle
+!activity/package.json
+!activity/package-lock.json
+/activity/dist/

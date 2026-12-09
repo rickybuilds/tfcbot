@@ -73,8 +73,13 @@ function register(registry,games,{clock=Date.now,casinoChannelId='',adminRoleId=
   return `🎲 Rolled **${r.dice.join(' + ')} = ${r.sum}**. ${r.outcome?`Round settled: **${r.outcome==='push'?"12 — pass loses, don't pass pushes":r.outcome+' wins'}**.`:`Point is **${r.point}**; roll again!`}${payouts}${extra.length?` Wagers: ${extra.slice(0,10).join('; ')}${extra.length>10?`; and ${extra.length-10} more`:''}.`:''}${r.fireInPlay?` Fire points made: ${r.firePoints.length?r.firePoints.join(', '):'none'}.`:''}${r.nextRoundId?' Active wagers carry over; automatic place bets are off until a new point is set.':''}`;
  };
  const felt=require('./crapsFelt'),classic=require('./crapsPanel');
- const renderCraps=table=>felt.board(games,table,classic.panel().components.slice(0,3),crapsText);
+ const renderCraps=table=>{
+   const board=felt.board(games,table,classic.panel().components.slice(0,3),crapsText);
+   if(launchActivity) board.components[0].components.push({type:2,style:1,label:'Play on Felt',custom_id:'craps-activity'});
+   return board;
+ };
  const refreshCraps=(table,channel)=>felt.refresh(games,table,channel,()=>renderCraps(table));
+ const launchActivity=require('../activity/server').start(games,table=>refreshCraps(table,registry.client?.channels?.cache?.get(table.channelId)));
  const crapsCommand=wrap(async(m,args,context)=>{
   const [action,...rest]=args,table={guildId:m.guild.id,channelId:m.channel.id,userId:m.author.id,context};
   if(action==='table'&&!rest.length){
@@ -166,6 +171,11 @@ function register(registry,games,{clock=Date.now,casinoChannelId='',adminRoleId=
   await m.channel.send({content:`⚔️ <@${m.author.id}> challenged <@${opponent.id}> for ${amount(args[1])} points. The challenge expires <t:${Math.floor(r.expiresAt/1000)}:R>. Both players need enough points when accepted.`,allowedMentions:{parse:[]},components:[{type:1,components:[{type:2,style:3,label:'Accept Duel',custom_id:`point-duel:accept:${m.id}`},{type:2,style:4,label:'Decline Duel',custom_id:`point-duel:decline:${m.id}`}]}]});
  },true));
  return async function handleInteraction(i){
+  if(i.customId==='craps-activity' && i.isButton()){
+   if(launchActivity && i.guildId && i.channelId===casinoChannelId) await launchActivity(i);
+   else await i.reply({content:'The craps Activity is unavailable here.',ephemeral:true});
+   return true;
+  }
   const bj=require('./blackjackPanel');
   if(await bj.handleModal(i,games,{casinoChannelId,clock,refresh:refreshBj,schedule:scheduleBj}))return true;
   if(await bj.handle(i,games,{casinoChannelId,clock,refresh:refreshBj,schedule:scheduleBj}))return true;

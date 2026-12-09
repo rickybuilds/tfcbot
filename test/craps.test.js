@@ -440,3 +440,23 @@ test('live board opens separate trays and stale clicks cannot reverse a quick wa
  assert.equal(store.account('b').balance,1000);
  assert.equal(store.assertAccounting(),true);
 });
+test('Activity shares table state, isolates private bets and checks duplicate and stale actions', t => {
+ const {games,store}=setup(t,[2,2]);
+ const {play,state}=require('../activity/server');
+ const a={guildId:'g',channelId:'c',userId:'a'}, b={...a,userId:'b'};
+ const action=(table, action, pick, stake)=>({id:require('node:crypto').randomUUID(),revision:state(games,table).revision,action,pick,stake});
+ const first=action(a,'bet','dont',500);
+ play(games,a,first);play(games,a,first);
+ assert.equal(state(games,a).balance,500);
+ assert.equal(state(games,b).bets.length,0);
+ const old=action(b,'bet','pass',10);
+ play(games,a,action(a,'roll'));
+ assert.equal(state(games,b).point,4);
+ assert.throws(()=>play(games,b,old),/changed/);
+ play(games,b,action(b,'bet','place_6',1000));
+ assert.equal(state(games,b).balance,0);
+ play(games,b,action(b,'take','place_6'));
+ assert.equal(state(games,b).balance,1000);
+ assert.equal(state(games,a).bets.length,1);
+ assert.equal(store.assertAccounting(),true);
+});

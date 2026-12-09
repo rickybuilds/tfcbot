@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NoNamePUG Craps</title><link rel="stylesheet" href="style.css"></head>
+<body><main><header><h1>NoNamePUG <em>Craps</em></h1><div><small>Available points</small><strong id="balance">—</strong></div></header>
+<section class="rail"><strong id="phase">Connecting to Discord…</strong><span id="dice">Last roll · —</span></section>
+<section class="felt" aria-label="Betting felt"><div id="places" class="places"></div>
+<div class="lanes"><button data-pick="dontcome">Don’t Come</button><button class="come" data-pick="come">Come</button></div>
+<button class="field" data-pick="field"><span>② · 3 · 4 · 9 · 10 · 11 · ⑫</span>Field</button>
+<button class="dont" data-pick="dont">Don’t Pass Bar</button><button class="pass" data-pick="pass">Pass Line</button></section>
+<section class="tools"><div><small>Choose your chip</small><div id="chips"></div></div><button id="roll" disabled>Roll dice</button></section>
+<p id="notice" role="status">Opening your table…</p>
+<details><summary>Odds & proposition bets</summary><div class="advanced"><select id="extras" aria-label="Additional wager"></select><button id="extraBet">Place bet</button></div></details>
+<section class="wagers"><h2>Your wagers</h2><ul id="bets"></ul></section></main><script type="module" src="app.js"></script></body></html>

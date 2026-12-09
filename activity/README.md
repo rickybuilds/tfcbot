@@ -1,0 +1,15 @@
+# Discord craps Activity
+
+The **Play on Felt** button on the shared casino board opens a private view of your bets on the same table. Select a chip and tap the felt. Additional wagers are under **Odds & proposition bets**. The shooter can roll in either interface. Other open Activities refresh every 2.5 seconds.
+
+## Enable on the bot host
+
+1. In the Discord Developer Portal, enable Activities for the existing bot application. Use that application's OAuth2 client ID and client secret. Add the redirect URI required by the Discord Activity setup guide for the embedded authorization flow.
+2. From the repository root, run `npm ci --prefix activity` and `npm run build --prefix activity`. Build again when the client changes.
+3. Configure the bot process with `CRAPS_ACTIVITY_PORT` (for example `3190`), `DISCORD_ACTIVITY_CLIENT_ID`, and `DISCORD_ACTIVITY_CLIENT_SECRET`. Keep the secret in the bot environment. Leaving the port unset disables the Activity.
+4. Reverse proxy a dedicated HTTPS hostname to the bot's loopback listener on that port. In the Activity's **URL Mappings**, map the root prefix `/` to that hostname. Serve the client and API from the same mapping.
+5. Restart the bot with the updated environment, then run `!craps table` in the configured casino channel to create or refresh the board. Each player enters via **Play on Felt**. Test with a user authorized to launch the Activity in the Developer Portal before making it available to the whole server.
+
+The launch button authorizes that Discord user for the configured casino table for five minutes. The server exchanges the SDK authorization code, verifies the Discord user, consumes the launch authorization and creates a two-hour session. Reopen from the board when a session expires or the bot restarts. Balances and individual wagers are read from the bot database. The browser sends wager choices and the displayed round revision. The bot checks funds, eligibility and revision and settles rolls.
+
+[Discord Activity setup](https://docs.discord.com/developers/activities/building-an-activity)

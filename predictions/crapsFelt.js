@@ -239,4 +239,4 @@ function publicError(error) {
     ? error.message : 'Unable to use the craps table right now.';
 }
 
-module.exports = {board, handle, refresh, roll, tableKey};
+module.exports = {board, handle, refresh, roll, tableKey, snapshot, revision, rollKey, publicError};

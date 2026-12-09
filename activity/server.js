@@ -1,0 +1,117 @@
+'use strict';
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const {randomBytes} = require('node:crypto');
+const felt = require('../predictions/crapsFelt');
+const {options} = require('../predictions/crapsPanel');
+
+function state(games, table) {
+  const {round, bets} = felt.snapshot(games, table);
+  const last = JSON.parse(games.store.metadata(felt.rollKey(table), 'null'));
+  return {
+    revision: felt.revision(round), point: round?.point || 0, active: !!round,
+    shooter: round?.shooter === table.userId, dice: last?.dice || [],
+    balance: games.store.account(table.userId)?.balance ?? 1000,
+    bets: bets.filter(b => b.user_id === table.userId).map(({kind, number, stake}) => ({kind, number, stake})),
+  };
+}
+
+function play(games, table, body) {
+  if (!/^[a-f0-9-]{36}$/.test(body.id) || !['roll', 'bet', 'take'].includes(body.action))
+    throw Error('Choose a valid table action.');
+  const context = {operationKey: 'activity:' + table.userId + ':' + body.id, actorId: table.userId, now: Date.now()};
+  const {action, pick, stake, revision} = body;
+  games.store.operation(context, JSON.stringify([table.guildId, table.channelId, action, pick, stake, revision]), () => {
+    const round = games.crapsStatus(table);
+    if (felt.revision(round) !== revision) throw Error('Craps table changed. Check the point and try again.');
+    const args = {...table, stake, context: {...context, operationKey: context.operationKey + ':apply'}};
+    if (action === 'roll') {
+      if (!round) throw Error('Craps table has no active round.');
+      return felt.roll(games, table, round.id, args.context);
+    }
+    if (!options.has(pick)) throw Error('Choose a valid wager.');
+    const [kind, target, oddsNumber] = pick.split('_');
+    const number = target ? Number(target) : null;
+    if (action === 'take') {
+      if (kind === 'place') return games.crapsTake({...args, number});
+      if (pick === 'dont') return games.crapsTakeLine(args);
+      throw Error('Choose a removable wager.');
+    }
+    if (pick === 'pass' || pick === 'dont') return games.crapsJoin({...args, pick});
+    if (kind === 'place') return games.crapsPlace({...args, number});
+    if (kind === 'odds') return games.crapsOdds({...args, target, number: oddsNumber ? Number(oddsNumber) : null});
+    return games.crapsWager({...args, kind, number});
+  });
+}
+
+function start(games, refresh) {
+  const {CRAPS_ACTIVITY_PORT: port, DISCORD_ACTIVITY_CLIENT_ID: clientId, DISCORD_ACTIVITY_CLIENT_SECRET: secret} = process.env;
+  if (!port) return null;
+  if (!clientId || !secret) throw Error('Configure Discord Activity credentials before enabling the craps Activity.');
+  const grants = new Map(), sessions = new Map();
+  const files = new Map([['/', ['index.html', 'text/html']], ['/style.css', ['style.css', 'text/css']], ['/app.js', ['dist/app.js', 'text/javascript']]]);
+  const assets = new Map([...files].map(([url, [file, type]]) => [url, {type, data: fs.readFileSync(path.join(__dirname, file))}]));
+  const discord = 'https://discord.com/api/v10';
+  const server = http.createServer(async (req, res) => {
+    const url = req.url.split('?')[0];
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    function json(status, value) { res.writeHead(status, {'Content-Type':'application/json'}); res.end(JSON.stringify(value)); }
+    try {
+      if (req.method === 'GET' && assets.has(url)) {
+        const asset = assets.get(url); res.writeHead(200, {'Content-Type':asset.type}); return res.end(asset.data);
+      }
+      if (req.method === 'GET' && url === '/config') return json(200, {clientId});
+      if (url === '/session' && req.method === 'POST') {
+        const {code} = await readBody(req);
+        if (typeof code !== 'string' || !code.length || code.length > 512) return json(400, {error:'Invalid authorization code.'});
+        const token = await fetch(discord + '/oauth2/token', {method:'POST', body:new URLSearchParams({
+          client_id:clientId, client_secret:secret, grant_type:'authorization_code', code
+        }), signal:AbortSignal.timeout(10000)});
+        if (!token.ok) return json(401, {error:'Reopen the Activity to sign in.'});
+        const {access_token} = await token.json();
+        const who = await fetch(discord + '/users/@me', {headers:{Authorization:'Bearer ' + access_token}, signal:AbortSignal.timeout(10000)});
+        if (!who.ok) return json(401, {error:'Discord sign-in expired.'});
+        const {id} = await who.json(), grant = grants.get(id);
+        if (!grant || grant.until < Date.now()) return json(403, {error:'Open Play on Felt from the casino table to join.'});
+        grants.delete(id);
+        const session = randomBytes(32).toString('hex');
+        sessions.set(session, {...grant, until:Date.now() + 2 * 3600000});
+        return json(200, {session, access_token});
+      }
+      const session = sessions.get((req.headers.authorization || '').replace(/^Bearer /, ''));
+      if (!session || session.until < Date.now()) return json(401, {error:'Open Play on Felt from the casino table to sign in.'});
+      const {table} = session;
+      if (url === '/play' && req.method === 'POST') {
+        play(games, table, await readBody(req));
+        void refresh(table).catch(() => console.error('[craps activity] board refresh failed'));
+      } else if (url !== '/state' || req.method !== 'GET') return json(404, {error:'Unknown request.'});
+      json(200, state(games, table));
+    } catch (err) {
+      json(400, {error:felt.publicError(err)});
+    }
+  });
+  server.listen(Number(port), '127.0.0.1');
+  const clean = setInterval(() => {
+    for (const map of [grants, sessions]) for (const [key, value] of map) if (value.until < Date.now()) map.delete(key);
+  }, 60000);
+  clean.unref();
+  return async i => {
+    grants.set(i.user.id, {table:{guildId:i.guildId, channelId:i.channelId, userId:i.user.id}, until:Date.now()+300000});
+    await i.launchActivity();
+  };
+}
+
+async function readBody(req) {
+  if (req.headers['content-type'] !== 'application/json') throw Error('Choose a valid request.');
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 4096) throw Error('Choose a smaller request.');
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString());
+}
+module.exports = {start, play, state};
