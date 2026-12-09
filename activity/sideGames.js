@@ -1,3 +1,5 @@
+import {flipQuarter} from './casinoMotion';
+
 const el=id=>document.getElementById(id);
 const titled=value=>value[0].toUpperCase()+value.slice(1);
 const signed=value=>(value>0?'+':'')+value.toLocaleString()+' pts';
@@ -32,9 +34,12 @@ export function setupSideGames(api,balance){
       try{
         const result=await api(game,request);
         request=undefined;
+        if(game==='coinflip'){
+          await flipQuarter(el('quarter'),el('quarter-stage'),result.landed);
+          el('coinflip-face').textContent=titled(result.landed);
+        }
         if(visible(game))balance(result.balance);
-        if(game==='coinflip')el('coinflip-face').textContent=titled(result.landed);
-        else{
+        if(game==='baccarat'){
           cards('player',result.player,result.playerTotal);
           cards('banker',result.banker,result.bankerTotal);
         }

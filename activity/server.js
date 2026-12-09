@@ -94,6 +94,7 @@ function start(games, onBlackjackChange = () => {}) {
     ['/style.css', {type:'text/css', data:style}],
     ['/' + stylesheet, {type:'text/css', data:style}],
     ['/' + script, {type:'text/javascript', data:bundle}],
+    ['/quarter.jpg', {type:'image/jpeg', data:asset('quarter.jpg')}],
   ]);
   const discord = 'https://discord.com/api/v10';
   const server = http.createServer(async (req, res) => {

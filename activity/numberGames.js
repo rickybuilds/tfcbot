@@ -1,5 +1,6 @@
 import roulette from '../predictions/rouletteRules';
 import keno from '../predictions/kenoRules';
+import {setupWheel} from './casinoMotion';
 
 const el = id => document.getElementById(id);
 const pointText = value => value.toLocaleString() + ' pts';
@@ -16,6 +17,7 @@ export function setupNumberGames(api, balance) {
   const wager = el('roulette-wager'), spin = el('roulette-spin');
   const combo = el('roulette-combo'), add = el('roulette-add'), clear = el('roulette-clear'), repeat = el('roulette-repeat');
   const board = el('roulette-grid'), ball = el('roulette-ball'), status = el('roulette-status');
+  const landWheel=setupWheel(el('wheel-rotor'),el('wheel-orbit'),el('wheel-ball'));
   const list = el('roulette-bets'), chips = new Map(), targets = new Map();
   let spinning = false, spinId, lastBets;
   const total = () => [...chips.values()].reduce((sum, stake) => sum+stake,0);
@@ -113,10 +115,10 @@ export function setupNumberGames(api, balance) {
   spin.onclick=async()=>{
     if(spinning||!chips.size)return;
     spinning=true;spinId??=crypto.randomUUID();drawChips();
-    ball.className='spinning';
     status.textContent='Spinning…';
     try{
       const result=await api('roulette',{id:spinId,bets:[...chips].map(([pick,stake])=>({pick,stake}))});
+      await landWheel(result.number);
       if(!el('roulette').hidden)balance(result.balance);
       ball.textContent=result.number;ball.className=result.color;
       const net=result.returned-result.stake;
@@ -125,7 +127,7 @@ export function setupNumberGames(api, balance) {
         (winning.length?' Paid '+winning.join(', ')+'.':'');
       lastBets=result.bets;
       chips.clear();spinId=undefined;
-    }catch(error){ball.classList.remove('spinning');status.textContent=error.message;}
+    }catch(error){status.textContent=error.message;}
     finally{spinning=false;drawChips();}
   };
 

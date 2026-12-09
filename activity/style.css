@@ -44,7 +44,11 @@
 .casino-controls label{font-size:13px}
 .casino-controls input{display:block;width:112px;margin-top:4px;min-height:42px;font:inherit;color:inherit;background:#243932;border:1px solid #557160;border-radius:7px;padding:8px}
 #bj-status,#bj-error,#roulette-status{color:#f5d99a}
-#roulette-ball{display:grid;place-items:center;width:74px;height:74px;margin:0 auto 14px;border:3px solid #f3cc79;border-radius:50%;font:bold 34px Georgia,serif;background:#173c30}
+#roulette-wheel{position:relative;width:min(100%,286px);aspect-ratio:1;margin:0 auto 16px}
+#wheel-rotor,#wheel-orbit{position:absolute;inset:0;width:100%;height:100%}
+#wheel-rotor{border-radius:50%;box-shadow:0 8px 14px #051e17a6}
+#wheel-ball{position:absolute;left:50%;top:7%;width:4.4%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 33% 25%,#fff,#fff1c9 42%,#ba9664 85%);box-shadow:0 1px 4px #1b1815}
+#roulette-ball{position:absolute;inset:37%;display:grid;place-items:center;border:2px solid #e0b877;border-radius:50%;font:bold clamp(20px,5vw,34px) Georgia,serif;background:#173c30}
 .roulette-scroll{overflow-x:auto;padding:2px}
 .roulette-layout{min-width:658px}
 #roulette-grid{position:relative;display:grid;grid-template-columns:repeat(14,minmax(0,1fr));grid-template-rows:repeat(3,54px)}
@@ -64,8 +68,6 @@
 .roulette-felt .red,#roulette-ball.red{background:#a03033}
 .roulette-felt .black,#roulette-ball.black{background:#202527}
 .roulette-felt .green,#roulette-ball.green{background:#116448}
-#roulette-ball.spinning{animation:wheel-pulse .4s ease-in-out infinite alternate}
-@keyframes wheel-pulse{to{transform:scale(.9);opacity:.55}}
 .keno-felt{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
 .keno-felt button{font:600 15px "Segoe UI",sans-serif;min-height:34px;padding:2px;border-radius:4px}
 .keno-felt button[aria-pressed=true]{background:#f3cc79;color:#182b20}
@@ -84,12 +86,17 @@
 #bets li>div,#duel-challenges li>div{display:flex;flex-wrap:wrap;gap:6px}
 #bets li select{max-width:none}
 #coinflip-result{text-align:center}
-#coinflip-face{display:grid;place-items:center;max-width:180px;min-height:80px;margin:auto;font:26px Georgia,serif;color:#ffe6a7}
+#coinflip-face{display:block;margin:12px auto 0;font:26px Georgia,serif;color:#ffe6a7}
+#quarter-stage{width:min(145px,60vw);aspect-ratio:1;margin:22px auto 0;perspective:540px}
+#quarter{height:100%;width:100%;position:relative;transform-style:preserve-3d}
+.quarter-face{position:absolute;inset:0;border-radius:50%;backface-visibility:hidden;-webkit-backface-visibility:hidden;background-image:url('/quarter.jpg');background-size:211% auto;box-shadow:0 3px 0 #625746,0 7px 14px #051e1785}
+.quarter-heads{background-position:4.4% 50%;transform:translateZ(2px)}
+.quarter-tails{background-position:96.2% 50%;transform:rotateY(180deg) translateZ(2px)}
+.quarter-credit a{color:inherit}
 #baccarat-hands{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center}
 #duel-challenges li{padding:10px 0;border-bottom:1px solid #42544b;flex-wrap:wrap}
 .keno-payout{color:#d7dfd5}
 @media(max-width:600px){#bj-seats{grid-template-columns:repeat(3,minmax(0,1fr))}.keno-felt{grid-template-columns:repeat(8,minmax(0,1fr))}}
-@media(prefers-reduced-motion:reduce){#roulette-ball.spinning{animation:none}}
 
 :root{
   --casino-safe-top:var(--discord-safe-area-inset-top,env(safe-area-inset-top,0px));

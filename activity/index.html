@@ -52,7 +52,11 @@
   </div>
   <p id="roulette-status" role="status">Use the bet picker or tap the felt to add a chip.</p>
   <div class="felt roulette-felt">
-    <div id="roulette-ball" aria-hidden="true">—</div>
+    <div id="roulette-wheel" aria-hidden="true">
+      <canvas id="wheel-rotor" width="512" height="512"></canvas>
+      <div id="wheel-orbit" hidden><span id="wheel-ball"></span></div>
+      <strong id="roulette-ball">—</strong>
+    </div>
     <div class="roulette-scroll" tabindex="0" aria-label="Roulette felt, scroll for the full board">
       <div class="roulette-layout" id="roulette-layout">
         <div id="roulette-grid" aria-label="Number and column bets"></div>
@@ -89,12 +93,18 @@
 </section>
 <section id="coinflip" class="casino-game" aria-labelledby="coinflip-title" hidden>
   <h2 id="coinflip-title">Coin Flip</h2>
-  <div class="felt" id="coinflip-result"><strong id="coinflip-face">Pick a side</strong></div>
+  <div class="felt" id="coinflip-result">
+    <div id="quarter-stage" aria-hidden="true">
+      <div id="quarter"><div class="quarter-face quarter-heads"></div><div class="quarter-face quarter-tails"></div></div>
+    </div>
+    <strong id="coinflip-face">Pick a side</strong>
+  </div>
   <div class="casino-controls">
     <label>Wager <input id="coinflip-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></label>
     <button data-pick-coinflip="heads">Heads</button><button data-pick-coinflip="tails">Tails</button>
   </div>
   <p id="coinflip-status" role="status"></p>
+  <small class="quarter-credit"><a href="https://commons.wikimedia.org/wiki/File:United_States_Quarter.jpg" target="_blank" rel="noopener noreferrer">Quarter photo by AKS.9955</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a> · cropped for display</small>
 </section>
 <section id="baccarat" class="casino-game" aria-labelledby="baccarat-title" hidden>
   <h2 id="baccarat-title">Baccarat</h2>
