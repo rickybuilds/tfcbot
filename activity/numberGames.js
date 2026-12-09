@@ -94,13 +94,11 @@ export function setupNumberGames(api, balance) {
       pocket(bet,el(bet.group==='Dozen'?'roulette-dozens':'roulette-even'),
         ['red','black'].includes(bet.key)?'pocket '+bet.key:'outside');
     }
-    if (['Split','Trio','First four','Corner','Street','Six line'].includes(bet.group)) {
-      if (!groups.has(bet.group)) {
-        const group=document.createElement('optgroup');
-        group.label=bet.group;groups.set(bet.group,group);combo.append(group);
-      }
-      groups.get(bet.group).append(new Option(bet.label+' · '+(bet.returns-1)+' to 1',bet.key));
+    if (!groups.has(bet.group)) {
+      const group=document.createElement('optgroup');
+      group.label=bet.group;groups.set(bet.group,group);combo.append(group);
     }
+    groups.get(bet.group).append(new Option(bet.label+' · '+(bet.returns-1)+' to 1',bet.key));
   }
   combo.onchange=()=>{add.disabled=!combo.value;};
   add.onclick=()=>place(combo.value);

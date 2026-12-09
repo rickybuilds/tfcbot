@@ -73,7 +73,7 @@
 .keno-result-label{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 14px}
 #keno-matches{color:#ffe3a0}
 #keno-balls{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
-#keno-balls li{display:grid;place-items:center;width:32px;height:32px;margin:0;border-radius:50%;font-size:13px;font-weight:700}
+#keno-balls li{display:grid;place-content:center;width:32px;height:32px;margin:0;border-radius:50%;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
 .keno-result small{margin:0}
 .keno-felt button.drawn,#keno-balls li{background:#b8f2dc;color:#133529;border-color:#b8f2dc}
 .keno-felt.has-draw button[aria-pressed=true]:not(.drawn){background:#165540;color:#ffe3a0;border:2px dashed #f3cc79}
@@ -83,3 +83,35 @@
 .keno-payout{color:#d7dfd5}
 @media(max-width:600px){#bj-seats{grid-template-columns:repeat(3,minmax(0,1fr))}.keno-felt{grid-template-columns:repeat(8,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){#roulette-ball.spinning{animation:none}}
+
+:root{
+  --casino-safe-top:var(--discord-safe-area-inset-top,env(safe-area-inset-top,0px));
+  --casino-safe-right:var(--discord-safe-area-inset-right,env(safe-area-inset-right,0px));
+  --casino-safe-bottom:var(--discord-safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
+  --casino-safe-left:var(--discord-safe-area-inset-left,env(safe-area-inset-left,0px));
+}
+body{padding:var(--casino-safe-top) var(--casino-safe-right) var(--casino-safe-bottom) var(--casino-safe-left)}
+@media(max-width:600px){
+  header{align-items:start}
+  header div{flex-shrink:0}
+  #casino-games{gap:5px;margin-bottom:12px}
+  #casino-games button{min-height:44px;padding-inline:9px}
+  #presence summary{min-height:44px;align-content:center}
+  #back,#roll,.casino-controls button,.casino-controls input,.casino-controls select,.bj-felt .bj-seat button{min-height:44px}
+  .casino-controls input,.casino-controls select,.advanced select{font-size:16px}
+  .casino-controls>label{min-width:0;max-width:100%}
+  .advanced{flex-wrap:wrap}
+  .advanced select{min-height:44px;max-width:100%}
+  .tools{align-items:end;flex-wrap:wrap}
+  #chips button{width:44px;height:44px}
+  .places button{font-size:clamp(17px,6vw,28px);height:66px}
+  .felt .lanes button{letter-spacing:normal;padding-inline:3px}
+  #keno .casino-controls,#roulette .casino-controls{margin:0 0 12px}
+  #keno-status,#roulette-status{margin:0 0 12px}
+  .keno-felt{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .keno-felt button{min-height:44px}
+  .roulette-scroll{overscroll-behavior-inline:contain}
+  .roulette-felt #roulette-grid .split-target{width:32px;height:32px}
+  .split-target::before{inset:12px}
+  .roulette-felt #roulette-grid .split-target.has-chip::after{inset:6px}
+}

@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NoNamePUG Casino</title><link rel="stylesheet" href="/__CRAPS_STYLE__"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>NoNamePUG Casino</title><link rel="stylesheet" href="/__CRAPS_STYLE__"></head>
 <body><main><header><h1>NoNamePUG <em>Casino</em></h1><div><small>Available points</small><strong id="balance">—</strong></div></header>
 <nav id="casino-games" aria-label="Casino games" hidden>
   <button data-game="casino">Lobby</button><button data-game="craps">Craps</button><button data-game="blackjack">Blackjack</button><button data-game="roulette">Roulette</button><button data-game="keno">Keno</button>
@@ -33,7 +33,7 @@
   <p id="bj-status" role="status"></p>
   <small id="bj-clock"></small>
   <div class="casino-controls">
-    <label id="bj-wager-label">Wager <input id="bj-wager" type="number" min="1" max="500" step="1" value="10"></label>
+    <label id="bj-wager-label">Wager <input id="bj-wager" type="number" inputmode="numeric" min="1" max="500" step="1" value="10"></label>
     <button id="bj-open">Open table</button><button id="bj-deal">Deal now</button>
     <button id="bj-hit">Hit</button><button id="bj-stand">Stand</button><button id="bj-double">Double</button><button id="bj-split">Split</button>
   </div>
@@ -41,6 +41,15 @@
 </section>
 <section id="roulette" class="casino-game" aria-labelledby="roulette-title" hidden>
   <h2 id="roulette-title">Roulette</h2>
+  <div class="casino-controls">
+    <label>Chip value <input id="roulette-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></label>
+    <label>Bet picker <select id="roulette-combo"></select></label>
+    <button id="roulette-add" disabled>Add chip</button>
+    <button id="roulette-clear" disabled>Clear bets</button>
+    <button id="roulette-repeat" disabled>Repeat bet</button>
+    <button id="roulette-spin" disabled>Spin wheel</button>
+  </div>
+  <p id="roulette-status" role="status">Use the bet picker or tap the felt to add a chip.</p>
   <div class="felt roulette-felt">
     <div id="roulette-ball" aria-hidden="true">—</div>
     <div class="roulette-scroll" tabindex="0" aria-label="Roulette felt, scroll for the full board">
@@ -51,15 +60,6 @@
       </div>
     </div>
   </div>
-  <div class="casino-controls">
-    <label>Chip value <input id="roulette-wager" type="number" min="1" step="1" value="10" required></label>
-    <label>More bets <select id="roulette-combo"></select></label>
-    <button id="roulette-add" disabled>Add chip</button>
-    <button id="roulette-clear" disabled>Clear bets</button>
-    <button id="roulette-repeat" disabled>Repeat bet</button>
-    <button id="roulette-spin" disabled>Spin wheel</button>
-  </div>
-  <p id="roulette-status" role="status">Click a number or the dot between two numbers to add a chip.</p>
   <h3>Chips on the felt <span id="roulette-total"></span></h3>
   <ul id="roulette-bets"></ul>
 </section>
@@ -69,6 +69,12 @@
     <label>Numbers to pick <select id="keno-spots"></select></label>
     <button id="keno-quick">Quick pick</button>
   </div>
+  <div class="casino-controls">
+    <label>Wager <input id="keno-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></label>
+    <button id="keno-clear" disabled>Clear picks</button>
+    <button id="keno-draw" disabled>Draw numbers</button>
+  </div>
+  <p id="keno-status" role="status">0 of 5 selected</p>
   <div id="keno-result" class="keno-result" hidden>
     <div class="keno-result-label">
       <strong>Drawn balls</strong>
@@ -78,12 +84,6 @@
     <small>Mint = drawn · Gold with a check = your match</small>
   </div>
   <div class="felt keno-felt" id="keno-grid" aria-label="Keno numbers"></div>
-  <div class="casino-controls">
-    <label>Wager <input id="keno-wager" type="number" min="1" step="1" value="10" required></label>
-    <button id="keno-clear" disabled>Clear picks</button>
-    <button id="keno-draw" disabled>Draw numbers</button>
-  </div>
-  <p id="keno-status" role="status">0 of 5 selected</p>
   <p class="keno-payout" id="keno-payout"></p>
 </section>
 </main>
