@@ -75,12 +75,14 @@ test("failed remote import retains exit code and both output streams in durable 
   assert.equal(d.errors.length, 1);
 });
 
-for (const [code, reason] of [[73, /maintenance busy/i], [75, /details pending/i]]) {
+for (const code of [73, 75]) {
   test(`import exit ${code} waits without inflating failure backoff, then completes without reupload`, async t => {
     const d = delivery(t, [{ error: Object.assign(new Error("Command failed"), { code }) }, {}]);
+    const initialLogs = d.logs.slice();
     await d.runner.tick();
     assert.equal(d.errors.length, 0);
-    assert.ok(d.logs.some(line => reason.test(line)));
+    assert.deepEqual(d.logs, initialLogs);
+    assert.match(d.job().last_error, new RegExp(`exit=${code}`));
     assert.equal(d.job().attempts, 0);
     assert.equal(d.job().next_attempt, d.now + 30000);
     assert.equal(d.job().phase, "import");
