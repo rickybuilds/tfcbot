@@ -67,6 +67,15 @@
   <h2 id="keno-title">Keno</h2>
   <div class="casino-controls">
     <label>Numbers to pick <select id="keno-spots"></select></label>
+    <button id="keno-quick">Quick pick</button>
+  </div>
+  <div id="keno-result" class="keno-result" hidden>
+    <div class="keno-result-label">
+      <strong>Drawn balls</strong>
+      <span id="keno-matches"></span>
+    </div>
+    <ul id="keno-balls" aria-label="Numbers drawn"></ul>
+    <small>Mint = drawn · Gold with a check = your match</small>
   </div>
   <div class="felt keno-felt" id="keno-grid" aria-label="Keno numbers"></div>
   <div class="casino-controls">

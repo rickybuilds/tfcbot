@@ -132,7 +132,7 @@ export function setupNumberGames(api, balance) {
   };
 
   const kenoWager=el('keno-wager'), kenoDraw=el('keno-draw'), kenoClear=el('keno-clear'), kenoStatus=el('keno-status');
-  const spots=el('keno-spots');
+  const spots=el('keno-spots'), quick=el('keno-quick');
   for(const count of Object.keys(keno.returns))spots.add(new Option(count,count,false,count==='5'));
   const numbers=new Map(), picks=new Set();
   let drawing=false, drawn=new Set(), drawId, drawStake;
@@ -149,15 +149,30 @@ export function setupNumberGames(api, balance) {
     drawn.clear();drawId=undefined;pickStatus();showPaytable();drawKeno();
   };
   function drawKeno() {
+    const hits=[...drawn].filter(n=>picks.has(n));
+    el('keno-result').hidden=!drawn.size;
+    el('keno-grid').classList.toggle('has-draw',!!drawn.size);
+    el('keno-matches').textContent=hits.length?'Your matches: '+hits.join(', '):'No matches';
+    el('keno-balls').replaceChildren(...[...drawn].map(n=>{
+      const ball=document.createElement('li');
+      ball.textContent=n;
+      if(picks.has(n)){
+        ball.classList.add('hit');
+        ball.setAttribute('aria-label',n+' matched');
+      }
+      return ball;
+    }));
     for (const [n,target] of numbers) {
+      const landed=drawn.has(n), matched=landed&&picks.has(n);
       target.setAttribute('aria-pressed',picks.has(n));
-      target.classList.toggle('drawn',drawn.has(n));
-      target.classList.toggle('hit',drawn.has(n)&&picks.has(n));
+      target.setAttribute('aria-label',matched?n+' matched':landed?n+' drawn':String(n));
+      target.classList.toggle('drawn',landed);
+      target.classList.toggle('hit',matched);
       target.disabled=drawing;
     }
     kenoDraw.disabled=drawing||picks.size!==count();
     kenoClear.disabled=drawing||(!picks.size&&!drawn.size);
-    kenoWager.disabled=spots.disabled=drawing;
+    kenoWager.disabled=spots.disabled=quick.disabled=drawing;
   }
   for(let n=1;n<=80;n++){
     const target=button(String(n),()=>{
@@ -172,6 +187,16 @@ export function setupNumberGames(api, balance) {
   }
   kenoClear.onclick=()=>{
     picks.clear();drawn.clear();drawId=undefined;
+    pickStatus();drawKeno();
+  };
+  quick.onclick=()=>{
+    if(drawing)return;
+    const pool=[...numbers.keys()];
+    picks.clear();drawn.clear();drawId=undefined;
+    while(picks.size<count()){
+      const index=Math.floor(Math.random()*pool.length);
+      picks.add(pool.splice(index,1)[0]);
+    }
     pickStatus();drawKeno();
   };
   kenoDraw.onclick=async()=>{
