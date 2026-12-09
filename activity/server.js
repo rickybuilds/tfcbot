@@ -67,11 +67,17 @@ function start(games) {
   }
   const grants = new Map(), sessions = new Map();
   const room = createRoom(games);
-  const version = createHash('sha256').update(bundle).digest('hex').slice(0, 16);
-  const script = `craps-room-${version}.js`;
+  const style = asset('style.css');
+  const version = data => createHash('sha256').update(data).digest('hex').slice(0, 16);
+  const script = `craps-room-${version(bundle)}.js`;
+  const stylesheet = `craps-room-${version(style)}.css`;
+  const page = asset('index.html').toString()
+    .replace('__CRAPS_CLIENT__', script)
+    .replace('__CRAPS_STYLE__', stylesheet);
   const assets = new Map([
-    ['/', {type:'text/html', data:asset('index.html').toString().replace('__CRAPS_CLIENT__', script)}],
-    ['/style.css', {type:'text/css', data:asset('style.css')}],
+    ['/', {type:'text/html', data:page}],
+    ['/style.css', {type:'text/css', data:style}],
+    ['/' + stylesheet, {type:'text/css', data:style}],
     ['/' + script, {type:'text/javascript', data:bundle}],
   ]);
   const discord = 'https://discord.com/api/v10';
