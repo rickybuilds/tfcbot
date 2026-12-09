@@ -4,10 +4,10 @@ const RED=new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
 class PointGames {
  constructor(store,{randomInt=crypto.randomInt,maxStake=100}={}){
   if(!Number.isSafeInteger(maxStake)||maxStake<1)throw new Error("Invalid games configuration");
-  this.store=store;this.randomInt=randomInt;this.maxStake=maxStake;
+  this.store=store;this.randomInt=randomInt;this.maxStake=maxStake;this.crapsMaxStake=1000;
   store.db.exec(`CREATE TABLE IF NOT EXISTS point_game_duels (id TEXT PRIMARY KEY,guild_id TEXT NOT NULL,challenger TEXT NOT NULL,opponent TEXT NOT NULL,stake INTEGER NOT NULL,expires_at INTEGER NOT NULL,status TEXT NOT NULL);`);
  }
- stake(n){if(!Number.isSafeInteger(n)||n<1||n>this.maxStake)throw new Error(`Stake must be a whole number from 1 to ${this.maxStake}`);}
+ stake(n,limit=this.maxStake){if(!Number.isSafeInteger(n)||n<1||n>limit)throw new Error(`Stake must be a whole number from 1 to ${limit}`);}
  checkPause(){if(this.store.metadata('paused','0')==='1')throw new Error('Point games are paused');}
  blackjackOpen(args){return require('./blackjack').open(this,args);}
  blackjackJoin(args){return require('./blackjack').join(this,args);}
@@ -24,7 +24,7 @@ class PointGames {
  crapsOdds(args){return require('./crapsExtra').odds(this,args);}
  crapsTakeWager(args){return require('./crapsExtra').take(this,args);}
  crapsPlace({guildId,channelId,userId,number,stake,context:ctx}){
-  number=Number(number);this.stake(stake);if(![4,5,6,8,9,10].includes(number))throw new Error('Choose a place number: 4, 5, 6, 8, 9, or 10');
+  number=Number(number);this.stake(stake,this.crapsMaxStake);if(![4,5,6,8,9,10].includes(number))throw new Error('Choose a place number: 4, 5, 6, 8, 9, or 10');
   return this.store.operation(ctx,`craps-place:${guildId}:${channelId}:${userId}:${number}:${stake}`,()=>{
    this.checkPause();const round=this.crapsStatus({guildId,channelId});if(!round||round.state!=='point')throw new Error('Craps place bets require an established point');
    const old=this.store.db.prepare('SELECT status FROM point_craps_places WHERE round_id=? AND user_id=? AND number=?').get(round.id,String(userId),number);
@@ -58,7 +58,7 @@ class PointGames {
   });
  }
  crapsJoin({guildId,channelId,userId,pick,stake,context:ctx}){
-  pick=String(pick).toLowerCase();this.stake(stake);if(!['pass','dont'].includes(pick))throw new Error('Choose pass or dont');
+  pick=String(pick).toLowerCase();this.stake(stake,this.crapsMaxStake);if(!['pass','dont'].includes(pick))throw new Error('Choose pass or dont');
   return this.store.operation(ctx,`craps-join:${guildId}:${channelId}:${userId}:${pick}:${stake}`,()=>{
    this.checkPause();let round=this.crapsStatus({guildId,channelId});
    if(round?.state==='point')throw new Error('Craps betting is closed until the next round');

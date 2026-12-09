@@ -29,7 +29,9 @@ Both aliases log command usage to the configured audit channel (`AUDIT_CHANNEL_I
 
 ## Payouts and corrections
 
-New markets use rule version 4. A team's multiplier is 0.75 divided by its displayed whole-number win probability, rounded to two decimals and bounded between 1.25x and 3.00x; a 0% estimate uses the 3.00x cap. Tie pays 2.00x. The multiplier includes the original stake, and each total return is rounded down to whole points. Losing bets are not refunded. The official winning four each receive 20 points and the losing four each receive 5; on ties all eight receive 10, including when nobody bets. Player rewards are separate from bettor payouts. The difference between the pot and all credits is recorded as house funding or house collection; these are issuance/removal entries, not a spendable reserve.
+New markets use rule version 5. Divide 250 by the team's displayed percentage and round to two decimals, with a 10.00x cap (also used at 0%). A team at 50% pays 5.00x. Tie pays 36.00x.
+
+Existing version 4 markets retain their original rates. A team's multiplier is 0.75 divided by its displayed whole-number win probability, rounded to two decimals and bounded between 1.25x and 3.00x; a 0% estimate uses the 3.00x cap. Tie pays 2.00x. The multiplier includes the original stake, and each total return is rounded down to whole points. Losing bets are not refunded. The official winning four each receive 20 points and the losing four each receive 5; on ties all eight receive 10, including when nobody bets. Player rewards are separate from bettor payouts. The difference between the pot and all credits is recorded as house funding or house collection; these are issuance/removal entries, not a spendable reserve.
 
 Earlier markets retain their original rules: correct stakes return first, and losing stakes are allocated 70/25/5 (or 90/10 for a tie) using largest-remainder rounding. If nobody picked correctly, version 3 collects the pot and versions 1–2 refund the bets; neither pays player rewards.
 

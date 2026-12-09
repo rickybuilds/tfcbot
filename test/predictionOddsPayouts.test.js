@@ -32,3 +32,16 @@ test("multipliers use displayed whole percentages, round to cents and cap extrem
  const p=calculatePayouts({...teams,ruleVersion:4,outcome:"blue",bets:[{discord_id:"u",pick:"red",stake:200}]});
  assert.equal(p.credits.u,undefined);assert.equal(p.credits.b1,20);assert.equal(p.houseTake,100);assert.equal(p.houseFunding,0);
 });
+test("version 5 quotes and pays the increased team and tie returns", () => {
+ const snapshot = {...teams, eloOdds: {blue: 42, red: 58}};
+ const market = {snapshot, rule_version: 5, id: 1, revision: 1, state: "open"};
+ const row = require("../predictions/messages").actionRow(market, 0).toJSON();
+ for (const [index, pick, expected] of [[0,"blue",595], [1,"red",431], [2,"tie",3600]]) {
+   assert.ok(row.components[index].label.endsWith((expected / 100).toFixed(2) + "x"));
+   const payout = calculatePayouts({...snapshot, ruleVersion: 5, outcome: pick,
+     bets: [{discord_id: "u", pick, stake: 100}]});
+   assert.equal(payout.bettorCredits.u, expected);
+ }
+ assert.deepEqual(multipliers({blue:50, red:50}, 5), {blue:500, red:500, tie:3600});
+ assert.deepEqual(multipliers({blue:0, red:100}, 5), {blue:1000, red:250, tie:3600});
+});

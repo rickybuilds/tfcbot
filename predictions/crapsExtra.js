@@ -1,7 +1,7 @@
 'use strict';
 const numbers=[4,5,6,8,9,10];
 function wager(g,{guildId,channelId,userId,kind,number=null,stake,context:ctx}){
- g.stake(stake);number=number==null?null:Number(number);
+ g.stake(stake,g.crapsMaxStake);number=number==null?null:Number(number);
  if(!['field','prop','anycraps','horn','fire','come','dontcome','hardway','lay'].includes(kind)||kind==='prop'&&![2,3,11,12].includes(number)||kind==='hardway'&&![4,6,8,10].includes(number)||kind==='lay'&&!numbers.includes(number))throw new Error('Choose a valid craps wager');
  if(kind==='horn'&&stake%4!==0)throw new Error('Craps horn stake must be a multiple of 4');
  return g.store.operation(ctx,`craps-wager:${guildId}:${channelId}:${userId}:${kind}:${number}:${stake}`,()=>{
@@ -82,7 +82,7 @@ function working(g,{guildId,channelId,userId,kind,number,working,context:ctx}){
  });
 }
 function odds(g,{guildId,channelId,userId,target,number=null,stake,context:ctx}){
- g.stake(stake);if(!['pass','dont','come','dontcome'].includes(target))throw new Error('Choose pass, dont, come, or dontcome odds');
+ g.stake(stake,g.crapsMaxStake);if(!['pass','dont','come','dontcome'].includes(target))throw new Error('Choose pass, dont, come, or dontcome odds');
  return g.store.operation(ctx,`craps-odds:${guildId}:${channelId}:${userId}:${target}:${number}:${stake}`,()=>{
   g.checkPause();const round=g.crapsStatus({guildId,channelId});if(!round)throw new Error('Craps table has no active round');
   let parent=null,point;

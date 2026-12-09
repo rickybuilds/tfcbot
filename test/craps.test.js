@@ -418,8 +418,15 @@ test('live board opens separate trays and stale clicks cannot reverse a quick wa
  const open=button(messages[0],'My Betting Tray');
  const alice=await interact(open,'a','open-a');
  assert.equal(alice.ephemeral,true);
+ assert.ok(alice.components.length <= 5 && alice.components.every(row => row.components.length <= 5));
  const pass=button(alice,'Pass Line');
  await interact(pass,'a','pass');
+ for (const chip of [500, 1000]) {
+  const user = 'hedger-' + chip;
+  const selected = await interact(button(alice, chip + ' pts'), user, 'select-' + chip);
+  await interact(button(selected, 'Pass Line'), user, 'bet-' + chip);
+  assert.equal(store.account(user).balance, 1000 - chip);
+ }
  const roll=button(messages.at(-1),'Roll Dice');
  await interact(roll,'a','roll-live');
  assert.match(messages.at(-1).embeds[0].description,/POINT ON.*5/);

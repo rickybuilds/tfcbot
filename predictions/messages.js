@@ -11,8 +11,8 @@ function statusText(m) {
 function actionRow(m,now) {
   const odds=m.snapshot?.eloOdds;
   const validOdds=odds&&[odds.blue,odds.red].every(n=>Number.isInteger(n)&&n>=0&&n<=100)&&odds.blue+odds.red===100;
-  const rates=m.rule_version>=4?require("./payouts").multipliers(odds):null;
-  const labels=[`Blue / Team 1${validOdds?` · ${odds.blue}%`:""}${rates?` · ${(rates.blue/100).toFixed(2)}x`:""}`,`Red / Team 2${validOdds?` · ${odds.red}%`:""}${rates?` · ${(rates.red/100).toFixed(2)}x`:""}`,`Tie${rates?" · 2.00x":""}`];
+  const rates=m.rule_version>=4?require("./payouts").multipliers(odds,m.rule_version):null;
+  const labels=[`Blue / Team 1${validOdds?` · ${odds.blue}%`:""}${rates?` · ${(rates.blue/100).toFixed(2)}x`:""}`,`Red / Team 2${validOdds?` · ${odds.red}%`:""}${rates?` · ${(rates.red/100).toFixed(2)}x`:""}`,`Tie${rates?` · ${(rates.tie/100).toFixed(2)}x`:""}`];
   const buttons=[...["blue","red","tie"].map((pick,i)=>new ButtonBuilder().setCustomId(`pred:pick:${m.id}:${m.revision}:${pick}`).setLabel(labels[i]).setStyle([ButtonStyle.Primary,ButtonStyle.Danger,ButtonStyle.Secondary][i]).setDisabled(!isOpen(m,now))),new ButtonBuilder().setCustomId(`pred:mine:${m.id}:${m.revision}`).setLabel("My Bet").setStyle(ButtonStyle.Secondary)];
   return new ActionRowBuilder().addComponents(buttons);
 }

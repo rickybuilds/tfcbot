@@ -20,8 +20,8 @@ async function handle(i,games,casinoChannelId,clock,rollText,refresh=async()=>{}
   if(/^point-craps:choose:[0-2]$/.test(id)&&i.isStringSelectMenu?.()){
    const token=i.values?.[0],group=Number(id.at(-1));if(!groups[group].some(x=>x.value===token))throw new Error('Choose a valid craps wager');
    const r=games.crapsStatus(table);if(!r&&!['pass','dont'].includes(token))throw new Error('Craps table is empty. Start with pass or don’t pass.');
-   const label=token==='horn'?`Stake (multiple of 4, up to ${games.maxStake})`:`Stake (1–${games.maxStake} points)`;
-   const modal=new ModalBuilder().setCustomId(`point-craps:stake:${r?.id||0}:${r?.roll_version||0}:${token}`).setTitle(options.get(token)).addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('stake').setLabel(label).setStyle(TextInputStyle.Short).setRequired(true).setMinLength(1).setMaxLength(3)));
+   const label=token==='horn'?`Stake (multiple of 4, up to ${games.crapsMaxStake})`:`Stake (1–${games.crapsMaxStake} points)`;
+   const modal=new ModalBuilder().setCustomId(`point-craps:stake:${r?.id||0}:${r?.roll_version||0}:${token}`).setTitle(options.get(token)).addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('stake').setLabel(label).setStyle(TextInputStyle.Short).setRequired(true).setMinLength(1).setMaxLength(String(games.crapsMaxStake).length)));
    await i.showModal(modal);return true;
   }
   if(id.startsWith('point-craps:stake:')&&i.isModalSubmit?.()){

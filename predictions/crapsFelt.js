@@ -69,7 +69,7 @@ function board(games, table, advancedRows, rollText) {
 function tray(games, table, chip, notice) {
   const {round, bets} = snapshot(games, table);
   const own = bets.filter(b => b.user_id === String(table.userId));
-  const selected = [...new Set([5, 10, 25, 50, games.maxStake].filter(n => n <= games.maxStake))];
+  const selected = [5, 10, 25, 50, 100, 500, games.crapsMaxStake];
   const controls = [...quick].map(([token, label]) => {
     const [kind, number] = token.split('_');
     const active = own.filter(b => b.kind === kind && (!number || b.number === Number(number)));
@@ -101,7 +101,8 @@ function tray(games, table, chip, notice) {
       fields: [{name: 'Your bets', value: listed.join('\n').slice(0, 1024) || 'No bets down'}],
     }],
     components: [
-      row(...selected.map(n => button(`chip:${n}`, `${n} pts`, n === chip ? 1 : 2))),
+      row(...selected.slice(0, 5).map(n => button(`chip:${n}`, `${n} pts`, n === chip ? 1 : 2))),
+      row(...selected.slice(5).map(n => button(`chip:${n}`, `${n} pts`, n === chip ? 1 : 2))),
       row(...controls.slice(0, 3)),
       row(...controls.slice(3, 6)),
       row(...controls.slice(6), button(`tray:${chip}`, 'Refresh')),
@@ -145,7 +146,7 @@ function quickBet(games, table, context, match) {
   const [, roundId, version, rawChip, count, oldStake, token] = match;
   const chip = Number(rawChip);
   if (!quick.has(token)) throw new Error('Craps wager is invalid.');
-  games.stake(chip);
+  games.stake(chip,games.crapsMaxStake);
   return games.store.operation(context, `quick-craps:${table.guildId}:${table.channelId}:${match[0]}`, () => {
     const {round, bets} = snapshot(games, table);
     const [kind, rawNumber] = token.split('_');
@@ -184,7 +185,7 @@ async function handle(i, games, casinoChannelId, clock, render) {
   const id = i.customId.slice(prefix.length);
   const table = {guildId: i.guildId, channelId: i.channelId, userId: i.user.id};
   const context = {operationKey: `craps-felt:${i.id}`, actorId: String(i.user.id), now: clock()};
-  const defaultChip = Math.min(10, games.maxStake);
+  const defaultChip = Math.min(10, games.crapsMaxStake);
   const bet = /^bet:(\d+):(\d+):(\d+):(\d+):(\d+):([a-z0-9_]+)$/.exec(id);
   const select = /^(?:chip|tray):(\d+)$/.exec(id);
   const updateBoard = fallback => refresh(games, table, i.channel, () => render(table), fallback);
@@ -194,7 +195,7 @@ async function handle(i, games, casinoChannelId, clock, render) {
   }
   if (select || bet) {
     const candidate = Number(select?.[1] ?? bet[3]);
-    const chip = candidate > 0 && candidate <= games.maxStake ? candidate : defaultChip;
+    const chip = candidate > 0 && candidate <= games.crapsMaxStake ? candidate : defaultChip;
     let notice;
     let changed = false;
     if (bet) {

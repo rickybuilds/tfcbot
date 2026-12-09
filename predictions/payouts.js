@@ -8,8 +8,13 @@ function allocate(total, recipients) {
   for (let i=0;i<left;i++) ranked[i].amount++;
   return rows;
 }
-function multipliers(odds) {
+function multipliers(odds, ruleVersion = 4) {
   if(!odds||![odds.blue,odds.red].every(n=>Number.isInteger(n)&&n>=0&&n<=100)||odds.blue+odds.red!==100)throw new Error("Invalid prediction odds");
+  if (ruleVersion >= 5) {
+    // Rates are stored in hundredths of the total return multiplier.
+    const teamRate = percent => percent <= 25 ? 1000 : Math.round(25000 / percent);
+    return { blue: teamRate(odds.blue), red: teamRate(odds.red), tie: 3600 };
+  }
   const value=p=>p===0?300:Math.max(125,Math.min(300,Math.floor((15000+p)/(2*p))));
   return {blue:value(odds.blue),red:value(odds.red),tie:200};
 }
@@ -21,7 +26,7 @@ function calculatePayouts({bets,outcome,blueIds,redIds,eloOdds,ruleVersion=3}) {
   const credits={};
   const add=(id,n)=>{if(n){const value=(credits[id]||0)+n;if(!Number.isSafeInteger(value))throw new Error("Unsafe payout");credits[id]=value;}};
   if(ruleVersion>=4){
-    const rates=multipliers(eloOdds),bettorCredits={},playerCredits={};
+    const rates=multipliers(eloOdds,ruleVersion),bettorCredits={},playerCredits={};
     for(const b of correct){const amount=BigInt(b.stake)*BigInt(rates[outcome])/100n;if(amount>BigInt(Number.MAX_SAFE_INTEGER))throw new Error("Unsafe payout");bettorCredits[b.discord_id]=Number(amount);add(b.discord_id,Number(amount));}
     for(const id of [...blueIds,...redIds]){const amount=outcome==="tie"?10:(outcome==="blue"?blueIds:redIds).includes(id)?20:5;playerCredits[id]=amount;add(id,amount);}
     const distributed=Object.values(credits).reduce((n,v)=>n+BigInt(v),0n),difference=distributed-BigInt(totalStaked);

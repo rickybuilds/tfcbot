@@ -100,7 +100,7 @@ class PredictionStore {
         if(JSON.stringify(old.snapshot)===JSON.stringify(s))return old;
         throw new Error("Resolve previous market first");
       }
-      if(!old&&ruleVersion>=4)require("./payouts").multipliers(s.eloOdds);
+      if(!old&&ruleVersion>=4)require("./payouts").multipliers(s.eloOdds,ruleVersion);
       const row=this.db.prepare("INSERT INTO prediction_markets (match_id,revision,state,snapshot,opened_at,rule_version) VALUES (?,?,'open',?,?,?)").run(String(s.matchId),(old?.revision||0)+1,JSON.stringify(s),ctx.now,old?.rule_version||ruleVersion);
       return this.market(Number(row.lastInsertRowid));
     });

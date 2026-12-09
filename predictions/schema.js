@@ -34,17 +34,17 @@ function initializeSchema(db) {
     CREATE UNIQUE INDEX IF NOT EXISTS point_craps_active ON point_craps_rounds(guild_id,channel_id) WHERE state IN ('open','point');
     CREATE TABLE IF NOT EXISTS point_craps_bets (
       round_id INTEGER NOT NULL, user_id TEXT NOT NULL, pick TEXT NOT NULL CHECK(pick IN ('pass','dont')),
-      stake INTEGER NOT NULL CHECK(stake BETWEEN 1 AND 100), status TEXT NOT NULL CHECK(status IN ('active','settled','refunded')),
+      stake INTEGER NOT NULL CHECK(stake BETWEEN 1 AND 1000), status TEXT NOT NULL CHECK(status IN ('active','settled','refunded')),
       PRIMARY KEY(round_id,user_id)
     );
     CREATE TABLE IF NOT EXISTS point_craps_places (
       round_id INTEGER NOT NULL, user_id TEXT NOT NULL, number INTEGER NOT NULL CHECK(number IN (4,5,6,8,9,10)),
-      stake INTEGER NOT NULL CHECK(stake BETWEEN 1 AND 100), status TEXT NOT NULL CHECK(status IN ('active','lost','refunded')),
+      stake INTEGER NOT NULL CHECK(stake BETWEEN 1 AND 1000), status TEXT NOT NULL CHECK(status IN ('active','lost','refunded')),
       PRIMARY KEY(round_id,user_id,number)
     );
     CREATE TABLE IF NOT EXISTS point_craps_wagers (
       id INTEGER PRIMARY KEY, round_id INTEGER NOT NULL, user_id TEXT NOT NULL,
-      kind TEXT NOT NULL, number INTEGER, stake INTEGER NOT NULL CHECK(stake BETWEEN 1 AND 100),
+      kind TEXT NOT NULL, number INTEGER, stake INTEGER NOT NULL CHECK(stake BETWEEN 1 AND 1000),
       status TEXT NOT NULL DEFAULT 'active', phase TEXT NOT NULL DEFAULT 'pending',
       working TEXT NOT NULL DEFAULT 'auto', parent_id INTEGER
     );
@@ -92,6 +92,16 @@ function initializeSchema(db) {
     CREATE TRIGGER IF NOT EXISTS prediction_history_no_update BEFORE UPDATE ON prediction_transactions BEGIN SELECT RAISE(ABORT,'Prediction history is append-only'); END;
     CREATE TRIGGER IF NOT EXISTS prediction_history_no_delete BEFORE DELETE ON prediction_transactions BEGIN SELECT RAISE(ABORT,'Prediction history is append-only'); END;
   `);
+  // SQLite requires rebuilding each wager table to widen its stake constraint.
+  for (const table of ['point_craps_bets', 'point_craps_places', 'point_craps_wagers']) {
+    const {sql} = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(table);
+    if (!sql.includes('CHECK(stake BETWEEN 1 AND 100)')) continue;
+    const objects = db.prepare("SELECT sql FROM sqlite_master WHERE tbl_name=? AND type IN ('index','trigger') AND sql IS NOT NULL").all(table);
+    const replacement = table + '_larger_stakes';
+    db.exec(sql.replace(table, replacement).replace('CHECK(stake BETWEEN 1 AND 100)', 'CHECK(stake BETWEEN 1 AND 1000)'));
+    db.exec(`INSERT INTO ${replacement} SELECT * FROM ${table}; DROP TABLE ${table}; ALTER TABLE ${replacement} RENAME TO ${table}`);
+    for (const object of objects) db.exec(object.sql);
+  }
   if(!db.prepare('PRAGMA table_info(point_craps_places)').all().some(c=>c.name==='working'))db.exec("ALTER TABLE point_craps_places ADD COLUMN working TEXT NOT NULL DEFAULT 'auto'");
   if(!db.prepare('PRAGMA table_info(point_craps_rounds)').all().some(c=>c.name==='roll_version'))db.exec('ALTER TABLE point_craps_rounds ADD COLUMN roll_version INTEGER NOT NULL DEFAULT 0');
   if(!db.prepare('PRAGMA table_info(point_blackjack_rounds)').all().some(c=>c.name==='opener_id'))db.exec("ALTER TABLE point_blackjack_rounds ADD COLUMN opener_id TEXT NOT NULL DEFAULT ''");
