@@ -5,6 +5,7 @@ const path = require('node:path');
 const {randomBytes} = require('node:crypto');
 const felt = require('../predictions/crapsFelt');
 const {options} = require('../predictions/crapsPanel');
+const {createRoom} = require('./room');
 
 function state(games, table) {
   const {round, bets} = felt.snapshot(games, table);
@@ -51,11 +52,12 @@ function play(games, table, body) {
   });
 }
 
-function start(games, refresh) {
+function start(games) {
   const {CRAPS_ACTIVITY_PORT: port, DISCORD_ACTIVITY_CLIENT_ID: clientId, DISCORD_ACTIVITY_CLIENT_SECRET: secret} = process.env;
   if (!port) return null;
   if (!clientId || !secret) throw Error('Configure Discord Activity credentials before enabling the craps Activity.');
   const grants = new Map(), sessions = new Map();
+  const room = createRoom(games);
   const files = new Map([['/', ['index.html', 'text/html']], ['/style.css', ['style.css', 'text/css']], ['/app.js', ['dist/app.js', 'text/javascript']]]);
   const assets = new Map([...files].map(([url, [file, type]]) => [url, {type, data: fs.readFileSync(path.join(__dirname, file))}]));
   const discord = 'https://discord.com/api/v10';
@@ -80,25 +82,38 @@ function start(games, refresh) {
         const who = await fetch(discord + '/users/@me', {headers:{Authorization:'Bearer ' + access_token}, signal:AbortSignal.timeout(10000)});
         if (!who.ok) return json(401, {error:'Discord sign-in expired.'});
         const {id} = await who.json(), grant = grants.get(id);
-        if (!grant || grant.until < Date.now()) return json(403, {error:'Open Play on Felt from the casino table to join.'});
+        if (!grant || grant.until < Date.now()) return json(403, {error:'Run !craps table and choose Open Craps Room to join.'});
         grants.delete(id);
         const session = randomBytes(32).toString('hex');
         sessions.set(session, {...grant, until:Date.now() + 2 * 3600000});
         return json(200, {session, access_token});
       }
       const session = sessions.get((req.headers.authorization || '').replace(/^Bearer /, ''));
-      if (!session || session.until < Date.now()) return json(401, {error:'Open Play on Felt from the casino table to sign in.'});
-      const {table} = session;
-      if (url === '/play' && req.method === 'POST') {
-        play(games, table, await readBody(req));
-        void refresh(table).catch(() => console.error('[craps activity] board refresh failed'));
-      } else if (url !== '/state' || req.method !== 'GET') return json(404, {error:'Unknown request.'});
-      json(200, state(games, table));
+      if (!session || session.until < Date.now()) return json(401, {error:'Run !craps table and choose Open Craps Room to sign in again.'});
+      const joining = url === '/enter' && req.method === 'POST';
+      const playing = url === '/play' && req.method === 'POST';
+      const reading = /^\/state(?:\/([a-f0-9-]{36}))?$/.exec(url);
+      if (!joining && !playing && !(reading && req.method === 'GET')) return json(404, {error:'Unknown request.'});
+      const body = joining || playing ? await readBody(req) : null;
+      const now = Date.now();
+      room.expire(now);
+      if (reading && !reading[1]) return json(200, room.lobby(session.table));
+      let entry = joining ? room.enter(session.table, body.slot, now)
+        : room.get(session.table, playing ? String(body.tableId ?? '') : reading[1]);
+      if (!entry) return json(410, {error:'This table closed after 10 minutes idle. Any unresolved stakes were returned.'});
+      if (playing) entry = room.play(entry, now, table => play(games, table, body));
+      json(200, {...state(games, entry.table), tableId:entry.id, slot:entry.slot, deadline:entry.deadline});
     } catch (err) {
       json(400, {error:felt.publicError(err)});
     }
   });
   server.listen(Number(port), '127.0.0.1');
+  const expire = () => {
+    try { room.expire(Date.now()); }
+    catch (error) { console.error('[craps activity] idle close failed', error); }
+  };
+  expire();
+  setInterval(expire, 1000).unref();
   const clean = setInterval(() => {
     for (const map of [grants, sessions]) for (const [key, value] of map) if (value.until < Date.now()) map.delete(key);
   }, 60000);

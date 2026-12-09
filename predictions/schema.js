@@ -32,6 +32,12 @@ function initializeSchema(db) {
       state TEXT NOT NULL CHECK(state IN ('open','point','settled','cancelled')), point INTEGER, updated_at INTEGER NOT NULL
     );
     CREATE UNIQUE INDEX IF NOT EXISTS point_craps_active ON point_craps_rounds(guild_id,channel_id) WHERE state IN ('open','point');
+    CREATE TABLE IF NOT EXISTS point_craps_activity_tables (
+      guild_id TEXT NOT NULL, channel_id TEXT NOT NULL, slot INTEGER NOT NULL,
+      instance_id TEXT NOT NULL UNIQUE, deadline INTEGER NOT NULL,
+      PRIMARY KEY(guild_id,channel_id,slot)
+    );
+    CREATE INDEX IF NOT EXISTS point_craps_activity_deadline ON point_craps_activity_tables(deadline);
     CREATE TABLE IF NOT EXISTS point_craps_bets (
       round_id INTEGER NOT NULL, user_id TEXT NOT NULL, pick TEXT NOT NULL CHECK(pick IN ('pass','dont')),
       stake INTEGER NOT NULL CHECK(stake BETWEEN 1 AND 1000), status TEXT NOT NULL CHECK(status IN ('active','settled','refunded')),

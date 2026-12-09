@@ -463,3 +463,42 @@ test('Activity shares table state, isolates private bets and checks duplicate an
  assert.equal(state(games,a).bets.length,1);
  assert.equal(store.assertAccounting(),true);
 });
+
+test('Activity room closes idle tables independently and refunds unresolved wagers after restart', t => {
+ const {games,store}=setup(t,[2,2]);
+ const {randomUUID}=require('node:crypto');
+ const {createRoom,IDLE_MS}=require('../activity/room');
+ const {play,state}=require('../activity/server');
+ const a={guildId:'g',channelId:'c',userId:'a'}, b={...a,userId:'b'};
+ let room=createRoom(games);
+ const first=room.enter(a,1,0), second=room.enter(a,2,0);
+ assert.equal(room.enter(b,1,1).id,first.id);
+ assert.equal(room.get({...a,channelId:'other'},first.id),undefined);
+ const act=(entry,now,action,pick,stake)=>room.play(entry,now,table=>{
+  play(games,table,{id:randomUUID(),revision:state(games,table).revision,action,pick,stake});
+ });
+ act(first,100,'bet','pass',50);
+ act(first,200,'roll');
+ act(first,300,'bet','place_6',30);
+ act(first,400,'bet','hardway_4',25);
+ act(second,500,'bet','dont',20);
+ assert.throws(()=>act(first,600,'bet','dont',10),/betting/i);
+ assert.equal(room.lobby(b).tables[0].point,4);
+ assert.equal(room.lobby(b).tables[1].point,0);
+ assert.equal(store.account('a').balance,875);
+
+ room=createRoom(games);
+ room.expire(IDLE_MS+399);
+ assert.ok(room.get(a,first.id));
+ room.expire(IDLE_MS+400);
+ assert.equal(room.get(a,first.id),undefined);
+ assert.ok(room.get(a,second.id));
+ assert.equal(store.account('a').balance,980);
+ assert.equal(room.lobby(b).tables[0].open,false);
+ const reopened=room.enter(b,1,IDLE_MS+401);
+ assert.notEqual(reopened.id,first.id);
+ assert.equal(state(games,reopened.table).lastRoll,null);
+ room.expire(IDLE_MS+500);
+ assert.equal(store.account('a').balance,1000);
+ assert.equal(store.assertAccounting(),true);
+});

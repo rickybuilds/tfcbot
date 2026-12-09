@@ -1,2 +1,21 @@
 *{box-sizing:border-box}body{margin:0;background:#101b19;color:#f4f1dd;font:16px "Segoe UI",sans-serif}main{max-width:960px;margin:auto;padding:clamp(12px,3vw,36px)}header,.rail,.tools,.advanced,li{display:flex;align-items:center;justify-content:space-between;gap:12px}header{margin-bottom:18px}h1,h2{margin:0;font:normal clamp(25px,5vw,46px) Georgia,serif}h1 em{color:#f6cd70}header div{text-align:right}small{display:block;font-size:12px;color:#bbcac0;margin-bottom:5px}#balance{font-size:24px;font-variant-numeric:tabular-nums}.rail{padding:12px 4px;font-size:14px}.felt{background:radial-gradient(ellipse at top,#237456,#095038);border:5px solid #825b38;border-radius:19px;padding:clamp(10px,2.5vw,25px);box-shadow:inset 0 0 24px #073e30}.felt button{position:relative;border:1px solid #e1dba6;border-radius:0;background:transparent;color:#f7edbf;text-transform:uppercase;font: bold clamp(15px,3vw,30px) Georgia,serif;min-height:50px}.felt button:disabled{color:#b1c0a9}.places{display:grid;grid-template-columns:repeat(6,1fr)}.places button{height:clamp(78px,14vw,130px);font-size:clamp(23px,5vw,50px);color:#ffdb75}.places .on:before{content:'ON';position:absolute;top:3px;left:4px;border-radius:12px;background:#faf3d9;color:#183e2c;font:bold 11px sans-serif;padding:2px 6px}.lanes{display:grid;grid-template-columns:1fr 2fr}.felt .come,.felt .pass{letter-spacing:.16em}.felt .field,.felt .dont,.felt .pass{display:block;width:100%}.felt .field span{display:block;color:#f5d678;font-size:16px}.felt .field{padding:12px}.felt .pass{border-radius:0 0 30px 30px}.amount{display:inline-block;border-radius:12px;background:#fff0b7;color:#283022;font:bold 12px sans-serif;padding:3px 6px;margin-left:5px}.places .amount{display:block;width:fit-content;margin:0 auto;font-size:10px}button,select{font:inherit;color:inherit;background:#243932;border:1px solid #557160;border-radius:7px;padding:8px;cursor:pointer}button:disabled{cursor:default;opacity:.72}button:enabled:hover{background-color:#ffffff18}button:focus-visible,select:focus-visible{outline:3px solid #f9ca61;outline-offset:2px}.tools{margin-top:18px;align-items:end}#chips{display:flex;flex-wrap:wrap;gap:6px}#chips button{border:3px dashed #849e91;border-radius:50%;width:48px;height:48px;padding:0;font-weight:bold;font-size:13px}#chips [aria-pressed=true],#roll{background:#f3cc79;color:#182b20;border-color:#b08134}#roll{min-width:88px;font-weight:bold}#notice{min-height:1.4em;color:#f5d99a}details,.wagers{border-top:1px solid #42544b;padding:14px 0}summary{cursor:pointer}.advanced{justify-content:start;margin-top:12px}select{max-width:65%}h2{font-size:22px}ul{padding:0;list-style:none}li{margin:6px 0}li button{font-size:13px}@media(max-width:480px){.tools{align-items:center}.places button{padding:2px}.felt{padding:8px}#chips button{width:39px;height:39px}.rail{font-size:12px}}
-`n#dice{font-size:36px;color:#f8dd89;letter-spacing:.12em;display:inline-block;min-width:120px;text-align:center}#dice.rolling{animation:diceShake .17s ease-in-out infinite alternate}@keyframes diceShake{from{transform:translate(-4px,3px) rotate(-7deg)}to{transform:translate(4px,-3px) rotate(7deg)}}@media(prefers-reduced-motion:reduce){#dice.rolling{animation:none}}
+[hidden]{display:none!important}
+#room{max-width:610px;margin:clamp(24px,6vw,58px) auto}
+#room-title{font-size:clamp(28px,5vw,40px)}
+#room-notice{color:#e3d8a6;min-height:1.5em}
+#tables{margin-top:24px;border-top:1px solid #557160}
+#tables li{margin:0;padding:16px 0;border-bottom:1px solid #557160}
+#tables strong{font:normal 22px Georgia,serif}
+#tables small{margin:5px 0 0}
+#tables button{min-width:108px;min-height:44px;color:#ffe6a7}
+.table-nav{display:flex;align-items:center;gap:14px}
+.table-nav h2{font-size:20px}
+.rail{min-height:76px}
+#dice{display:flex;gap:clamp(6px,2vw,12px)}
+.die{width:clamp(36px,8vw,62px);aspect-ratio:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);place-items:center;padding:clamp(4px,1vw,8px);border-radius:16%;background:#fff0c6;color:#183a2e;box-shadow:0 3px 0 #9c713c}
+.die.unrolled{background:#d9cca7}
+.die .pip{width:72%;aspect-ratio:1;border-radius:50%;background:currentColor}
+#dice.rolling .die{animation:diceShake .17s ease-in-out infinite alternate}
+#dice.rolling .die:nth-child(2){animation-direction:alternate-reverse}
+@keyframes diceShake{from{transform:translate(-3px,2px) rotate(-8deg)}to{transform:translate(3px,-2px) rotate(8deg)}}
+@media(prefers-reduced-motion:reduce){#dice.rolling .die{animation:none}}

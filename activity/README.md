@@ -1,6 +1,8 @@
 # Discord craps Activity
 
-The **Play on Felt** button on the shared casino board opens a private view of your bets on the same table. Select a chip and tap the felt. Additional wagers are under **Odds & proposition bets**. The shooter can roll in either interface. Other open Activities refresh every 2.5 seconds.
+Run `!craps table` and select **Open Craps Room**. Pick one of three shared Activity tables, select a chip, and tap the felt. Additional wagers are under **Odds & proposition bets**. Everyone at a table sees the same rolls and their own wagers. The casino channel's command and message-panel wagers use their own table.
+
+An Activity table closes after ten minutes without a successful bet, roll, or wager removal. Unresolved stakes are returned, and players at the closed table go back to the room. Joining or viewing a table already in play does not reset the timer.
 
 ## Enable on the bot host
 
@@ -8,7 +10,7 @@ The **Play on Felt** button on the shared casino board opens a private view of y
 2. From the repository root, run `npm ci --prefix activity` and `npm run build --prefix activity`. Build again when the client changes.
 3. Configure the bot process with `CRAPS_ACTIVITY_PORT` (for example `3190`), `DISCORD_ACTIVITY_CLIENT_ID`, and `DISCORD_ACTIVITY_CLIENT_SECRET`. Keep the secret in the bot environment. Leaving the port unset disables the Activity.
 4. Reverse proxy a dedicated HTTPS hostname to the bot's loopback listener on that port. In the Activity's **URL Mappings**, map the root prefix `/` to that hostname. Serve the client and API from the same mapping.
-5. Restart the bot with the updated environment, then run `!craps table` in the configured casino channel to create or refresh the board. Each player enters via **Play on Felt**. Test with a user authorized to launch the Activity in the Developer Portal before making it available to the whole server.
+5. Restart the bot with the updated environment, then run `!craps table` in the configured casino channel to post a launch button. Each player enters via **Open Craps Room**. Test with a user authorized to launch the Activity in the Developer Portal before making it available to the whole server.
 
 The launch button authorizes that Discord user for the configured casino table for five minutes. The server exchanges the SDK authorization code, verifies the Discord user, consumes the launch authorization and creates a two-hour session. Reopen from the board when a session expires or the bot restarts. Balances and individual wagers are read from the bot database. The browser sends wager choices and the displayed round revision. The bot checks funds, eligibility and revision and settles rolls.
 

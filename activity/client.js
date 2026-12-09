@@ -2,10 +2,26 @@ import {DiscordSDK} from '@discord/embedded-app-sdk';
 const el=id=>document.getElementById(id);
 const nums=[4,5,6,8,9,10];
 let chip=10, session, current, pending=false, polling=false, generation=0;
-let lastSeenRoll, rolling=false;
-const faces=['⚀','⚁','⚂','⚃','⚄','⚅'];
+let lastSeenRoll, rolling=false, tableId;
+const pipPositions=[[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
+const dice = [0,1].map(()=>{
+  const die=document.createElement('span');
+  die.className='die';
+  die.setAttribute('aria-hidden','true');
+  for(let i=0;i<9;i++)die.append(document.createElement('span'));
+  el('dice').append(die);
+  return die;
+});
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-function showDice(dice){el('dice').textContent=dice?.length?dice.map(n=>faces[n-1]).join('  '):'⚀  ⚀';}
+function showDice(values){
+  const rolled=values?.length===2;
+  if(!rolling)el('dice').setAttribute('aria-label',rolled?'Dice: '+values.join(' and '):'Dice have not been rolled');
+  dice.forEach((die,index)=>{
+    die.classList.toggle('unrolled',!rolled);
+    const pips=pipPositions[(values?.[index]||1)-1];
+    [...die.children].forEach((pip,position)=>pip.classList.toggle('pip',pips.includes(position)));
+  });
+}
 async function animateDice(){
   rolling=true;el('dice').classList.add('rolling');
   for(let frame=0;frame<12;frame++){
@@ -35,6 +51,7 @@ for(const n of [5,10,25,50,100,500,1000]){
 }
 function key(b){return b.number ? b.kind+'_'+b.number : b.kind;}
 function draw(){
+  el('back').disabled=pending;
   for(const b of el('chips').children)b.setAttribute('aria-pressed',Number(b.textContent)===chip);
   for(const b of document.querySelectorAll('[data-pick]')){
     const k=b.dataset.pick, place=k.startsWith('place_'),line=['pass','dont'].includes(k);
@@ -58,29 +75,78 @@ function draw(){
 }
 async function api(route, body){
   const res=await fetch('/'+route,{method:body?'POST':'GET',headers:{...(session?{Authorization:'Bearer '+session}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
-  const data=await res.json();if(!res.ok)throw Error(data.error||'Connection failed.');return data;
+  const data=await res.json();if(!res.ok)throw Object.assign(Error(data.error||'Connection failed.'),{status:res.status});return data;
 }
+const tableRows=new Map();
+function drawRoom(data){
+  el('balance').textContent=data.balance.toLocaleString();
+  for(const {slot,open,point} of data.tables){
+    if(!tableRows.has(slot)){
+      const row=document.createElement('li'), body=document.createElement('div');
+      const title=document.createElement('strong'), status=document.createElement('small');
+      const button=document.createElement('button');
+      title.textContent='Table '+slot;
+      button.setAttribute('aria-label','Open or join table '+slot);
+      button.onclick=()=>enter(slot);
+      body.append(title,status);row.append(body,button);el('tables').append(row);
+      tableRows.set(slot,{status,button});
+    }
+    const {status,button}=tableRows.get(slot);
+    status.textContent=open?(point?'Point '+point:'Come-out'):'Available';
+    button.textContent=open?'Join table':'Open table';
+    button.disabled=pending;
+  }
+  if(el('room-notice').textContent==='Connecting to Discord…')el('room-notice').textContent='Tables close after 10 minutes without play.';
+}
+function backToRoom(message='Tables close after 10 minutes without play.'){
+  generation++;tableId=null;current=null;lastSeenRoll=null;
+  el('table').hidden=true;el('room').hidden=false;
+  el('room-notice').textContent=message;el('room-title').focus();
+}
+async function enter(slot){
+  if(pending)return;
+  pending=true;generation++;
+  for(const {button} of tableRows.values())button.disabled=true;
+  try{
+    current=await api('enter',{slot});tableId=current.tableId;lastSeenRoll=current.lastRoll?.eventId;
+    el('room').hidden=true;el('table').hidden=false;
+    el('table-title').textContent='Table '+slot;
+    el('notice').textContent='Select a chip, then tap a wager.';
+    el('table-title').focus();
+  }catch(e){el('room-notice').textContent=e.message;}
+  finally{pending=false;draw();for(const {button} of tableRows.values())button.disabled=false;}
+}
+el('back').onclick=()=>{backToRoom();void sync();};
 async function sync(){
   if(pending||polling)return;const version=generation;polling=true;
-  try{const data=await api('state');if(version===generation){
+  try{const data=await api(tableId?'state/'+tableId:'state');if(version===generation){
+    if(!tableId){drawRoom(data);return;}
     const newRoll=data.lastRoll?.eventId && lastSeenRoll && data.lastRoll.eventId!==lastSeenRoll;
     current=data;draw();
-    if(newRoll){lastSeenRoll=data.lastRoll.eventId;pending=true;await animateDice();pending=false;draw();describeRoll(data.lastRoll);}
+    if(newRoll){lastSeenRoll=data.lastRoll.eventId;pending=true;draw();await animateDice();pending=false;draw();describeRoll(data.lastRoll);}
     else if(data.lastRoll?.eventId)lastSeenRoll=data.lastRoll.eventId;
   }}
-  catch(e){if(version===generation){current=null;draw();el('notice').textContent=e.message;}}finally{polling=false;}
+  catch(e){if(version===generation){
+    if(e.status===410)backToRoom(e.message);
+    else if(tableId){current=null;draw();el('notice').textContent=e.message;}
+    else el('room-notice').textContent=e.message;
+  }}finally{polling=false;}
 }
 async function act(action,pick){
   if(!current||pending)return;pending=true;generation++;draw();
+  const animation=action==='roll'?animateDice():null;
   try{
-    const animation=action==='roll'?animateDice():null;
-    current=await api('play',{action,pick,stake:chip,id:crypto.randomUUID(),revision:current.revision});
+    current=await api('play',{tableId,action,pick,stake:chip,id:crypto.randomUUID(),revision:current.revision});
     if(animation)await animation;
     if(action==='roll'){
       lastSeenRoll=current.lastRoll?.eventId;
       showDice(current.dice);describeRoll(current.lastRoll);
     }else el('notice').textContent=action==='take'?'Wager returned.':chip+' pts added to '+names.get(pick)+'.';
-  }catch(e){el('notice').textContent=e.message;}finally{pending=false;draw();await sync();}
+  }catch(e){
+    if(animation)await animation;
+    if(e.status===410)backToRoom(e.message);
+    else el('notice').textContent=e.message;
+  }finally{pending=false;draw();await sync();}
 }
 for(const b of document.querySelectorAll('[data-pick]'))b.onclick=()=>act('bet',b.dataset.pick);
 el('roll').onclick=()=>act('roll');el('extraBet').onclick=()=>act('bet',el('extras').value);
@@ -89,6 +155,6 @@ async function connect(){
   const {clientId}=await api('config');const sdk=new DiscordSDK(clientId);await sdk.ready();
   const {code}=await sdk.commands.authorize({client_id:clientId,response_type:'code',scope:['identify'],prompt:'none',state:''});
   const auth=await api('session',{code});await sdk.commands.authenticate({access_token:auth.access_token});session=auth.session;
-  el('notice').textContent='Select a chip, then tap a wager.';await sync();setInterval(sync,2500);
+  await sync();setInterval(sync,2500);
 }
-connect().catch(e=>{el('phase').textContent='Table unavailable';el('notice').textContent=e.message;});
+connect().catch(e=>{el('room-notice').textContent=e.message;});

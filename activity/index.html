@@ -1,6 +1,13 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NoNamePUG Craps</title><link rel="stylesheet" href="style.css"></head>
 <body><main><header><h1>NoNamePUG <em>Craps</em></h1><div><small>Available points</small><strong id="balance">—</strong></div></header>
-<section class="rail"><strong id="phase">Connecting to Discord…</strong><span id="dice" aria-live="polite">⚀ ⚀</span></section>
+<section id="room" aria-labelledby="room-title">
+  <h2 id="room-title" tabindex="-1">Craps room</h2>
+  <p id="room-notice" role="status">Connecting to Discord…</p>
+  <ul id="tables"></ul>
+</section>
+<div id="table" hidden>
+<div class="table-nav"><button id="back">‹ Craps room</button><h2 id="table-title" tabindex="-1"></h2></div>
+<section class="rail"><strong id="phase"></strong><div id="dice" role="img" aria-label="Dice have not been rolled"></div></section>
 <section class="felt" aria-label="Betting felt"><div id="places" class="places"></div>
 <div class="lanes"><button data-pick="dontcome">Don’t Come</button><button class="come" data-pick="come">Come</button></div>
 <button class="field" data-pick="field"><span>② · 3 · 4 · 9 · 10 · 11 · ⑫</span>Field</button>
@@ -8,4 +15,4 @@
 <section class="tools"><div><small>Choose your chip</small><div id="chips"></div></div><button id="roll" disabled>Roll dice</button></section>
 <p id="notice" role="status">Opening your table…</p>
 <details><summary>Odds & proposition bets</summary><div class="advanced"><select id="extras" aria-label="Additional wager"></select><button id="extraBet">Place bet</button></div></details>
-<section class="wagers"><h2>Your wagers</h2><ul id="bets"></ul></section></main><script type="module" src="app.js"></script></body></html>
+<section class="wagers"><h2>Your wagers</h2><ul id="bets"></ul></section></div></main><script type="module" src="app.js"></script></body></html>

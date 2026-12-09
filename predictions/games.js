@@ -74,12 +74,17 @@ class PointGames {
    if(round.shooter!==String(userId))throw new Error('Only the shooter can cancel');
    if(round.state!=='open')throw new Error('Craps can only be cancelled before the first roll');
    if(this.store.db.prepare("SELECT 1 FROM point_craps_wagers WHERE round_id=? AND status='active' LIMIT 1").get(round.id))throw new Error('Craps cannot be cancelled while other active wagers remain');
+   return this.crapsRefundRound(round,ctx);
+  });
+ }
+ crapsRefundRound(round,ctx){
    for(const b of this.store.db.prepare("SELECT * FROM point_craps_bets WHERE round_id=? AND status='active'").all(round.id))this.store.change(b.user_id,b.stake,ctx,{kind:'game_payout',entryKey:`refund:${b.user_id}`,metadata:{game:'craps',roundId:round.id,refund:true}});
    for(const b of this.store.db.prepare("SELECT * FROM point_craps_places WHERE round_id=? AND status='active'").all(round.id))this.store.change(b.user_id,b.stake,ctx,{kind:'game_payout',entryKey:`place-refund:${b.user_id}:${b.number}`,metadata:{game:'craps',roundId:round.id,number:b.number,refund:true}});
    this.store.db.prepare("UPDATE point_craps_bets SET status='refunded' WHERE round_id=? AND status='active'").run(round.id);
    this.store.db.prepare("UPDATE point_craps_places SET status='refunded' WHERE round_id=? AND status='active'").run(round.id);
+   for(const b of this.store.db.prepare("SELECT * FROM point_craps_wagers WHERE round_id=? AND status='active'").all(round.id))this.store.change(b.user_id,b.stake,ctx,{kind:'game_payout',entryKey:`wager-refund:${b.id}`,metadata:{game:'craps',roundId:round.id,refund:true}});
+   this.store.db.prepare("UPDATE point_craps_wagers SET status='refunded' WHERE round_id=? AND status='active'").run(round.id);
    this.store.db.prepare("UPDATE point_craps_rounds SET state='cancelled',updated_at=? WHERE id=?").run(ctx.now,round.id);return {id:round.id};
-  });
  }
  crapsTakeover({guildId,channelId,userId,context:ctx}){
   return this.store.operation(ctx,`craps-takeover:${guildId}:${channelId}:${userId}`,()=>{

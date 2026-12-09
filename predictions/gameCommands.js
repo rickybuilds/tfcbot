@@ -73,13 +73,14 @@ function register(registry,games,{clock=Date.now,casinoChannelId='',adminRoleId=
   return `🎲 Rolled **${r.dice.join(' + ')} = ${r.sum}**. ${r.outcome?`Round settled: **${r.outcome==='push'?"12 — pass loses, don't pass pushes":r.outcome+' wins'}**.`:`Point is **${r.point}**; roll again!`}${payouts}${extra.length?` Wagers: ${extra.slice(0,10).join('; ')}${extra.length>10?`; and ${extra.length-10} more`:''}.`:''}${r.fireInPlay?` Fire points made: ${r.firePoints.length?r.firePoints.join(', '):'none'}.`:''}${r.nextRoundId?' Active wagers carry over; automatic place bets are off until a new point is set.':''}`;
  };
  const felt=require('./crapsFelt'),classic=require('./crapsPanel');
+ const activityButton={type:2,style:1,label:'Open Craps Room',custom_id:'craps-activity'};
  const renderCraps=table=>{
    const board=felt.board(games,table,classic.panel().components.slice(0,3),crapsText);
-   if(launchActivity) board.components[0].components.push({type:2,style:1,label:'Play on Felt',custom_id:'craps-activity'});
+   if(launchActivity) board.components[0].components.push(activityButton);
    return board;
  };
  const refreshCraps=(table,channel)=>felt.refresh(games,table,channel,()=>renderCraps(table));
- const launchActivity=require('../activity/server').start(games,table=>refreshCraps(table,registry.client?.channels?.cache?.get(table.channelId)));
+ const launchActivity=require('../activity/server').start(games);
  const crapsCommand=wrap(async(m,args,context)=>{
   const [action,...rest]=args,table={guildId:m.guild.id,channelId:m.channel.id,userId:m.author.id,context};
   if(action==='table'&&!rest.length){
@@ -89,6 +90,7 @@ function register(registry,games,{clock=Date.now,casinoChannelId='',adminRoleId=
     try { existing=await m.channel.messages.fetch(existingId); }
     catch(error){ if(error.code!==10008)throw error; }
     if(existing){
+     if(launchActivity)return m.channel.send({content:'🎲 **Craps Room**',components:[{type:1,components:[activityButton]}]});
      await refreshCraps(table,m.channel);
      return respond(m,`🎲 The craps table is already open: ${existing.url}`);
     }
