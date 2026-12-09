@@ -22,13 +22,17 @@ const {
   getTeamStartPlan,
   logicalTeamForPhysical,
   normalizeTeam1Starts,
+  readTeam1Starts,
+  resolveTeam1Starts,
 } = require("../lib/teamStart");
 
 const armed = new Map();
 
-function getLiveStatePath(serverKey){return `/root/tfcbot/live_${serverKey}.json`;}
+function getLiveStatePath(serverKey, dir = "/root/tfcbot") {
+  return path.join(dir, `live_${serverKey}.json`);
+}
 
-function writeLiveState(a) {
+function saveLiveState(a, dir) {
   try {
 
     const state = {
@@ -36,6 +40,15 @@ function writeLiveState(a) {
       match_id: a.matchId,
       map: a.map,
       round: Math.min((a.half || 0) + 1, 2),
+      armedAt: a.t0,
+      lastMapSeen: a.lastMapSeen,
+      mapStartTime: a.mapStartTime || null,
+      mapInterrupted: a.mapInterrupted,
+      team1Starts: a.team1Starts,
+      team1StartsForced: a.team1StartsForced,
+      team1StartsReason: a.team1StartsReason,
+      voiceArmed: Boolean(a.voiceArmed),
+      files: a.files,
 
       halfScores: a.halfScores || [],
 
@@ -53,10 +66,9 @@ function writeLiveState(a) {
       updated_at: Math.floor(Date.now()/1000)
     };
 
-    fs.writeFileSync(
-      getLiveStatePath(a.serverKey),
-      JSON.stringify(state,null,2)
-    );
+    const file = getLiveStatePath(a.serverKey, dir);
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify(state, null, 2));
+    fs.renameSync(`${file}.tmp`, file);
 
   } catch(err) {
     console.warn(
@@ -66,10 +78,10 @@ function writeLiveState(a) {
   }
 }
 
-function clearLiveState(serverKey) {
+function resetLiveState(serverKey, dir) {
   try {
     fs.writeFileSync(
-       getLiveStatePath(serverKey),
+       getLiveStatePath(serverKey, dir),
         JSON.stringify({
           active: false,
           match_id: null,
@@ -168,6 +180,8 @@ function determineServerKey(serverRef) {
 
 function attachAutoRecap(ctx, options = {}) {
   const { client } = ctx;
+  const writeLiveState = match => saveLiveState(match, options.liveStateDir);
+  const clearLiveState = key => resetLiveState(key, options.liveStateDir);
   const rconCommand = options.runRconCommand || runRconCommand;
   const voiceStart = options.startVoiceBots || startVoiceBots;
   const voiceStop = options.stopVoiceBots || stopVoiceBots;
@@ -191,6 +205,80 @@ function attachAutoRecap(ctx, options = {}) {
   const reportChannel = config.channels.pickup;
   const logsChannel = config.channels.logs;
   const clipsChannel = config.channels.clips;
+
+  function restoreActiveMatches() {
+    const rows = ctx.matchesStore.db.prepare(`
+      SELECT * FROM matches WHERE status = 'in_progress' AND created_at >= ?
+      ORDER BY created_at DESC, match_id DESC
+    `).all(Math.floor(Date.now() / 1000) - ttlMin * 60);
+    const seen = new Set();
+    for (const row of rows) {
+      const matchId = String(row.match_id);
+      if (!row.server_name || !row.map_name) continue;
+      const assignedServer = state.servers.find(server => server.name.toLowerCase() === row.server_name.toLowerCase());
+      const serverKey = determineServerKey(assignedServer?.ip || row.server_name);
+      if (!serverKey || rconCfg[serverKey]?.trackingOnly || armed.has(serverKey) || seen.has(serverKey)) continue;
+      seen.add(serverKey);
+
+      try {
+        const live = JSON.parse(fs.readFileSync(getLiveStatePath(serverKey, options.liveStateDir), "utf8"));
+        const halfScores = live.halfScores;
+        if (live.active !== true || String(live.match_id) !== matchId || live.map !== row.map_name ||
+            !Array.isArray(halfScores) || halfScores.length > 1 ||
+            !halfScores.every(score => Number.isFinite(score?.blue) && Number.isFinite(score?.red))) {
+          console.warn(`[autoRecap] Cannot resume ${matchId}: live snapshot does not match an unfinished pickup`);
+          continue;
+        }
+
+        const server = assignedServer || state.servers.find(candidate => determineServerKey(candidate.ip) === serverKey);
+        const entry = rconCfg[serverKey];
+        const serverIp = server?.ip || (entry.host && `${entry.host}:${entry.port}`);
+        if (!serverIp || state.lockedServers.has(serverIp)) continue;
+
+        const blue = JSON.parse(row.blue_ids);
+        const red = JSON.parse(row.red_ids);
+        const offense = JSON.parse(row.offense_ids || "null");
+        const players = [...blue, ...red, ...(offense?.blue || []), ...(offense?.red || [])].map(String);
+        const mapConfig = [...state.maps, ...state.adlMaps].find(map => map.name === row.map_name);
+        const originalOrder = state.predictions?.store?.latest(matchId)?.snapshot?.team1Starts;
+        const order = resolveTeam1Starts(readTeam1Starts(ctx.settings), mapConfig, row.mode);
+        const t0 = live.armedAt || row.created_at * 1000;
+        const remaining = t0 + ttlMin * 60_000 - Date.now();
+        if (remaining <= 0) continue;
+        const legacy = !Object.hasOwn(live, "lastMapSeen");
+        const match = {
+          matchId, serverKey, serverIp, serverName: row.server_name, map: row.map_name,
+          teams: { blue, red, offense },
+          team1Starts: normalizeTeam1Starts(live.team1Starts || originalOrder || order.team1Starts),
+          team1StartsForced: live.team1StartsForced ?? order.forced,
+          team1StartsReason: live.team1StartsReason ?? order.reason,
+          t0,
+          lastMapSeen: legacy ? live.map : live.lastMapSeen,
+          mapStartTime: legacy ? row.created_at * 1000 : live.mapStartTime,
+          mapInterrupted: Boolean(live.mapInterrupted),
+          half: halfScores.length,
+          halfScores,
+          liveCaps: live.liveCaps || 0,
+          liveScore: live.currentScore || 0,
+          lastCap: live.lastCap || null,
+          liveEvents: Array.isArray(live.events) ? live.events : [],
+          files: Array.isArray(live.files) ? live.files : [],
+          voiceArmed: live.voiceArmed ?? legacy,
+          done: false,
+          timeout: setTimeout(() => disarm(serverKey), remaining),
+        };
+        armed.set(serverKey, match);
+        state.lockedServers.add(serverIp);
+        for (const player of players) {
+          if (!state.lockedPlayers.has(player)) state.lockedPlayers.set(player, matchId);
+        }
+        writeLiveState(match);
+        console.log(`[autoRecap] Resumed ${matchId} on ${serverKey} with ${match.half} saved half scores`);
+      } catch (err) {
+        console.warn(`[autoRecap] Cannot resume ${matchId} on ${serverKey}:`, err.message);
+      }
+    }
+  }
 
   function getReadyReplayRounds(matchId, serverKey) {
     try {
@@ -342,6 +430,7 @@ function attachAutoRecap(ctx, options = {}) {
     };
 
     armed.set(k, ctx);
+    writeLiveState(ctx);
 
 	post(
 	  recapChannel,
@@ -414,6 +503,7 @@ function attachAutoRecap(ctx, options = {}) {
         });
       }
       a.team1Starts = team1Starts;
+      writeLiveState(a);
       for (const match of state.matches || []) {
         if (String(match.id || match.matchId) === String(a.matchId)) {
           match.team1Starts = team1Starts;
@@ -531,6 +621,7 @@ function unlockPlayersForMatch(matchId) {
     const a = armed.get(k);
     if (a?.timeout) clearTimeout(a.timeout);
     armed.delete(k);
+    if (a) clearLiveState(k);
 	unlockServer(a?.serverIp || serverRef);
     return a?.matchId ? unlockPlayersForMatch(a.matchId) : [];
   }
@@ -545,6 +636,8 @@ function updateArmedMap(matchId, newMap) {
       const old = a.map;
       a.map = newMap;
       a.lastMapSeen = null;
+      a.mapInterrupted = true;
+      writeLiveState(a);
       changed++;
 
       post(
@@ -643,6 +736,7 @@ try {
     if (evt.type === "map") {
       if (!looseMapEqual(evt.name, a.map)) {
         a.mapInterrupted = true;
+        writeLiveState(a);
         console.warn(
           `[autoRecap] unexpected map for ${a.matchId} on ${a.serverKey}: ` +
           `${evt.name} (expected ${a.map}); pickup state preserved`
@@ -692,6 +786,7 @@ try {
 			a.voiceArmed = false;
 			console.warn("[autoRecap] Failed to start voice bots:", err);
 		  }
+          writeLiveState(a);
 		}
 
       return;
@@ -700,6 +795,7 @@ try {
     if (evt.type === "logfile") {
       if (!a.files.includes(evt.file) && a.files.length < 8) {
         a.files.push(evt.file);
+        writeLiveState(a);
       }
       return;
     }
@@ -1177,6 +1273,7 @@ setTimeout(() => {
   });
 
      return {
+    restoreActiveMatches,
     armFromMatchReady: ({
       matchId,
       map,

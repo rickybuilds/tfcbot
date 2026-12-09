@@ -522,6 +522,11 @@ startSpeedrunPlayerLinkSync({
 
     registry.autoRecap = autoRecap;
     state.autoRecap = autoRecap;
+    try {
+      autoRecap.restoreActiveMatches();
+    } catch (err) {
+      console.error("[autoRecap] Active pickup recovery failed:", err);
+    }
 
     const udpPort = Number(process.env.HL_LOG_PORT || 27500);
     const allowedSources = (process.env.HL_ALLOWED_SOURCE || "108.61.128.120")
