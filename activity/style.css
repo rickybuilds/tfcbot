@@ -19,3 +19,36 @@
 #dice.rolling .die:nth-child(2){animation-direction:alternate-reverse}
 @keyframes diceShake{from{transform:translate(-3px,2px) rotate(-8deg)}to{transform:translate(3px,-2px) rotate(8deg)}}
 @media(prefers-reduced-motion:reduce){#dice.rolling .die{animation:none}}
+
+#casino-games{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+#casino-games button[aria-pressed=true],.casino-controls button:not(:disabled):first-of-type{background:#f3cc79;color:#182b20;border-color:#b08134}
+.casino-game h2{margin-bottom:14px;font-size:clamp(28px,5vw,40px)}
+.casino-game h3{margin:0 0 8px;font:normal 20px Georgia,serif}
+.bj-dealer{text-align:center;padding:8px 0 20px}
+#bj-seats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0;padding:0}
+.bj-seat{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:6px;border:1px solid #96ae8c;border-radius:8px;padding:10px;margin:0}
+.bj-seat.current-seat{outline:2px solid #f7d276;outline-offset:1px}
+.bj-seat small,.bj-dealer small{color:#f4f1dd;margin:2px 0}
+.cards{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin:3px 0}
+.card{display:grid;place-items:center;min-width:32px;min-height:45px;padding:2px;border-radius:5px;background:#fff0c6;color:#182b20;font:bold 14px Georgia,serif}
+.card.red{color:#ab322e}
+.card-back{background:repeating-linear-gradient(45deg,#284237 0 4px,#3c5749 4px 8px);border:2px solid #fff0c6}
+.bj-felt .bj-seat button{min-height:38px;padding:6px;border-radius:5px;font:600 13px "Segoe UI",sans-serif;text-transform:none}
+.casino-controls{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:16px 0}
+.casino-controls button{min-height:42px}
+.casino-controls label{font-size:13px}
+.casino-controls input{display:block;width:112px;margin-top:4px;min-height:42px;font:inherit;color:inherit;background:#243932;border:1px solid #557160;border-radius:7px;padding:8px}
+#bj-status,#bj-error,#roulette-status{color:#f5d99a}
+#roulette-ball{display:grid;place-items:center;width:74px;height:74px;margin:0 auto 14px;border:3px solid #f3cc79;border-radius:50%;font:bold 34px Georgia,serif;background:#173c30}
+#roulette-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px}
+#roulette-grid .green{grid-column:1/-1}
+#roulette-even{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin-top:8px}
+.roulette-felt #roulette-grid button,.roulette-felt #roulette-even button{font:600 15px "Segoe UI",sans-serif;min-height:44px;padding:2px;border-radius:4px}
+.roulette-felt .red,#roulette-ball.red{background:#a03033}
+.roulette-felt .black,#roulette-ball.black{background:#202527}
+.roulette-felt .green,#roulette-ball.green{background:#116448}
+.roulette-felt button[aria-pressed=true]{outline:2px solid #f6d17a;outline-offset:-3px;color:#fff5d5}
+#roulette-ball.spinning{animation:wheel-pulse .4s ease-in-out infinite alternate}
+@keyframes wheel-pulse{to{transform:scale(.9);opacity:.55}}
+@media(max-width:600px){#bj-seats{grid-template-columns:repeat(3,minmax(0,1fr))}#roulette-grid,#roulette-even{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){#roulette-ball.spinning{animation:none}}

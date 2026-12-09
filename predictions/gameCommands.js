@@ -19,6 +19,7 @@ function register(registry,games,{clock=Date.now,casinoChannelId='',adminRoleId=
   await respond(m,`🎁 <@${r.senderId}> gave <@${r.recipientId}> **${r.points} points**.`);
  }));
  registry.set('roulette',wrap(async(m,args,context)=>{
+  if(launchActivity&&(!args.length||args.length===1&&args[0]==='table'))return sendCasinoActivity(m,'roulette','Play Roulette');
   if(args.length!==2)return respond(m,'Usage: !roulette <red|black|odd|even|low|high|0-36> <points>');
   const r=games.roulette({guildId:m.guild.id,userId:m.author.id,pick:args[0],stake:amount(args[1]),context});
   await respond(m,`🎰 <@${m.author.id}> bet ${r.stake} on ${r.pick}. The wheel landed on **${r.number} ${r.color}** — **${r.returned} points returned**.`);
@@ -41,9 +42,10 @@ function register(registry,games,{clock=Date.now,casinoChannelId='',adminRoleId=
  registry.set('blackjack',async(m,args)=>{
   if(!m.guild||!casinoChannelId||String(m.channel?.id)!==String(casinoChannelId))return;
   const context={operationKey:`game:${m.id}`,actorId:String(m.author.id),now:clock()};
-  if(args.length)return respond(m,'Use `!blackjack` to open or view the shared table.');
+  if(launchActivity&&(!args.length||args.length===1&&args[0]==='table'))return sendCasinoActivity(m,'blackjack','Play Blackjack');
+  if(args.length&&!(args.length===1&&args[0]==='chat'))return respond(m,'Use `!blackjack` or `!blackjack chat` to open the shared table.');
   try{
-   const current=games.blackjackStatus({guildId:m.guild.id,channelId:m.channel.id});if(current){scheduleBj(current);await refreshBj(current);await respond(m,'A blackjack table is already open above.');return;}
+   const current=games.blackjackStatus({guildId:m.guild.id,channelId:m.channel.id});if(current){scheduleBj(current);if(launchActivity&&!current.message)return sendCasinoActivity(m,'blackjack','Join Blackjack');await refreshBj(current);await respond(m,'A blackjack table is already open above.');return;}
    const round=games.blackjackOpen({guildId:m.guild.id,channelId:m.channel.id,context});const message=await m.channel.send(require('./blackjackPanel').panel(round));
    const saved=games.blackjackSetMessage({roundId:round.id,messageId:message.id,context:{operationKey:`blackjack-message:${message.id}`,actorId:String(m.author.id),now:clock()}});scheduleBj(saved);
   }catch(e){await respond(m,/Blackjack table is already open|Point games are paused/.test(e.message||'')?`Unable to open blackjack: ${e.message}`:'Unable to open blackjack right now. Please try again.');}
@@ -80,7 +82,12 @@ function register(registry,games,{clock=Date.now,casinoChannelId='',adminRoleId=
    return board;
  };
  const refreshCraps=(table,channel)=>felt.refresh(games,table,channel,()=>renderCraps(table));
- const launchActivity=require('../activity/server').start(games);
+ const launchActivity=require('../activity/server').start(games,round=>{
+   scheduleBj(round);
+   void refreshBj(round).catch(error=>console.error('[blackjack activity refresh]',error));
+ });
+ const sendCasinoActivity=(m,game,label)=>m.channel.send({content:game==='blackjack'?'🃏 **Blackjack · 5 seats**':'**Roulette**',
+   components:[{type:1,components:[{type:2,style:1,label,custom_id:`casino-activity:${game}`}]}]});
  const crapsCommand=wrap(async(m,args,context)=>{
   const [action,...rest]=args,table={guildId:m.guild.id,channelId:m.channel.id,userId:m.author.id,context};
   if(action==='table'&&!rest.length){
@@ -179,9 +186,10 @@ function register(registry,games,{clock=Date.now,casinoChannelId='',adminRoleId=
   await m.channel.send({content:`⚔️ <@${m.author.id}> challenged <@${opponent.id}> for ${amount(args[1])} points. The challenge expires <t:${Math.floor(r.expiresAt/1000)}:R>. Both players need enough points when accepted.`,allowedMentions:{parse:[]},components:[{type:1,components:[{type:2,style:3,label:'Accept Duel',custom_id:`point-duel:accept:${m.id}`},{type:2,style:4,label:'Decline Duel',custom_id:`point-duel:decline:${m.id}`}]}]});
  },true));
  return async function handleInteraction(i){
-  if(i.customId==='craps-activity' && i.isButton()){
-   if(launchActivity && i.guildId && i.channelId===casinoChannelId) await launchActivity(i);
-   else await i.reply({content:'The craps Activity is unavailable here.',ephemeral:true});
+  const activityGame=/^casino-activity:(blackjack|roulette)$/.exec(i.customId)?.[1];
+  if((i.customId==='craps-activity'||activityGame) && i.isButton()){
+   if(launchActivity && i.guildId && i.channelId===casinoChannelId) await launchActivity(i,activityGame);
+   else await i.reply({content:'The Casino Activity is unavailable here.',ephemeral:true});
    return true;
   }
   const bj=require('./blackjackPanel');

@@ -1,8 +1,12 @@
-# Discord craps Activity
+# Discord Casino Activity
 
 Run `!craps table` and select **Open Craps Room**. Pick one of three shared Activity tables, select a chip, and tap the felt. Additional wagers are under **Odds & proposition bets**. Everyone at a table sees the same rolls and their own wagers. The casino channel's command and message-panel wagers use their own table.
 
 An Activity table closes after ten minutes without a successful bet, roll, or wager removal. Unresolved stakes are returned, and players at the closed table go back to the room. Joining or viewing a table already in play does not reset the timer.
+
+Run `!blackjack` (or `!bj`) and select **Play Blackjack**. Open the shared table, choose a wager of 1–500 points, and take a seat. The table deals when all five seats fill or the 60-second countdown ends. The opener can deal early once someone has a seat. Play proceeds in seat order, with a 60-second turn that stands automatically on timeout. `!blackjack chat` opens the Discord message-panel entry point.
+
+Run `!roulette` and select **Play Roulette**. Pick a number or an even-money bet, enter a stake, and spin. Each spin settles the player's wager immediately using the same single-zero rules as the roulette chat command.
 
 ## Enable on the bot host
 

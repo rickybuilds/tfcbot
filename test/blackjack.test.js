@@ -4,6 +4,32 @@ const {PredictionStore}=require('../predictions/store');const {PointGames}=requi
 const setup=t=>{const db=new Database(':memory:');t.after(()=>db.close());const store=new PredictionStore(db);let n=0;return {db,store,games:new PointGames(store,{randomInt:max=>{n++;return 0;}}),ctx:(id,now=1000,actorId='a')=>({operationKey:id,actorId,now})};};
 function sequence(t,draws){const x=setup(t);let i=0;x.games.randomInt=max=>{const n=draws[i++]??0;return Math.min(n,max-1);};return x;}
 function shoe(games,roundId,ranks){games.store.db.prepare('UPDATE point_blackjack_rounds SET shoe=?,shoe_pos=0 WHERE id=?').run(JSON.stringify(ranks.map((rank,i)=>({rank,suit:['♠','♥','♦','♣'][i%4]}))),roundId);}
+test('blackjack Activity auto-deals five seats, hides the shoe and rejects stale turns',t=>{
+ const {games,store,ctx}=setup(t);
+ const {play,snapshot}=require('../activity/blackjack');
+ const table=userId=>({guildId:'g',channelId:'c',userId});
+ const {id}=play(games,table('a'),{action:'open'},ctx('activity-open'));
+ shoe(games,id,[5,5,9,8,8,8,7,7,9,7,10,7,2]);
+ for(const [index,user] of ['a','b','c','d','e'].entries()){
+  const join={action:'join',roundId:id,seat:index+1,stake:10};
+  const context=ctx('activity-join-'+user,1001+index,user);
+  play(games,table(user),join,context);
+  if(user==='e')play(games,table(user),join,context);
+ }
+ const {round}=snapshot(games,table('a'));
+ assert.equal(round.seats.length,5);
+ assert.equal(round.state,'playing');
+ assert.equal(round.dealer.length,1);
+ assert.equal(round.dealerHidden,true);
+ assert.equal(round.shoe,undefined);
+ assert.equal(snapshot(games,table('b')).round.turn,null);
+ const hit={action:'hit',roundId:id,handId:round.turn.handId,cardCount:2};
+ assert.throws(()=>play(games,table('b'),hit,ctx('not-turn',1008,'b')),/turn changed/);
+ play(games,table('a'),hit,ctx('activity-hit',1008));
+ assert.throws(()=>play(games,table('a'),hit,ctx('stale-hit',1009)),/turn changed/);
+ assert.equal(store.account('e').balance,990);
+ assert.equal(store.assertAccounting(),true);
+});
 test('blackjack seat collisions skip occupied seats and wrap around with one wager',t=>{
  const {store,games,ctx}=sequence(t,Array(52).fill(0));const r=games.blackjackOpen({guildId:'g',channelId:'c',context:ctx('open')});
  games.blackjackJoin({roundId:r.id,guildId:'g',channelId:'c',userId:'a',seat:1,stake:500,context:ctx('join')});

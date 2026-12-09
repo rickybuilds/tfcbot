@@ -6,6 +6,7 @@ const {createHash, randomBytes} = require('node:crypto');
 const felt = require('../predictions/crapsFelt');
 const {options} = require('../predictions/crapsPanel');
 const {createRoom} = require('./room');
+const blackjack = require('./blackjack');
 const SESSION_MS = 2 * 60 * 60 * 1000;
 
 function state(games, table) {
@@ -53,7 +54,7 @@ function play(games, table, body) {
   });
 }
 
-function start(games) {
+function start(games, onBlackjackChange = () => {}) {
   const {CRAPS_ACTIVITY_PORT: port, DISCORD_ACTIVITY_CLIENT_ID: clientId, DISCORD_ACTIVITY_CLIENT_SECRET: secret} = process.env;
   if (!port) return null;
   if (!clientId || !secret) throw Error('Configure Discord Activity credentials before enabling the craps Activity.');
@@ -109,7 +110,7 @@ function start(games) {
         }
         const {id} = await who.json(), grant = grants.get(id);
         const now = Date.now();
-        if (!grant || grant.until <= now) return json(403, {error:'Run !craps table and choose Open Craps Room to join.'});
+        if (!grant || grant.until <= now) return json(403, {error:'Launch the Activity from a casino command to join.'});
         // Pop-out and refresh can create a new iframe. Reuse the room session
         // only after the new iframe independently signs in as the same user.
         if (!grant.session) {
@@ -117,10 +118,23 @@ function start(games) {
           grant.until = now + SESSION_MS;
           sessions.set(grant.session, {table:grant.table, until:grant.until});
         }
-        return json(200, {session:grant.session, access_token});
+        return json(200, {session:grant.session, access_token, game:grant.game});
       }
       const session = sessions.get((req.headers.authorization || '').replace(/^Bearer /, ''));
-      if (!session || session.until <= Date.now()) return json(401, {error:'Run !craps table and choose Open Craps Room to sign in again.'});
+      if (!session || session.until <= Date.now()) return json(401, {error:'Launch the Activity from a casino command to sign in again.'});
+      if (url === '/blackjack' && req.method === 'GET') return json(200, blackjack.snapshot(games, session.table));
+      if ((url === '/blackjack' || url === '/roulette') && req.method === 'POST') {
+        const body = await readBody(req);
+        if (!/^[a-f0-9-]{36}$/.test(body?.id || '')) throw Error('Choose a valid table action.');
+        const context = {operationKey:`activity:${url}:${session.table.userId}:${body.id}`, actorId:session.table.userId, now:Date.now()};
+        if (url === '/blackjack') {
+          const {id} = blackjack.play(games, session.table, body, context);
+          onBlackjackChange(games.blackjackStatusById(id));
+          return json(200, blackjack.snapshot(games, session.table));
+        }
+        const result = games.roulette({...session.table, pick:body.pick, stake:body.stake, context});
+        return json(200, {...result, balance:games.store.account(session.table.userId).balance});
+      }
       const joining = url === '/enter' && req.method === 'POST';
       const playing = url === '/play' && req.method === 'POST';
       const reading = /^\/state(?:\/([a-f0-9-]{36}))?$/.exec(url);
@@ -136,6 +150,10 @@ function start(games) {
       json(200, {...state(games, entry.table), tableId:entry.id, slot:entry.slot, deadline:entry.deadline});
     } catch (err) {
       if (url === '/session') console.warn('[craps activity] session setup failed', err.name);
+      if (url === '/blackjack' || url === '/roulette') {
+        const safe = /^(Blackjack |Only the |A blackjack |No players |You already |Double |Split |Choose |Stake must|Insufficient funds|Point games are paused)/.test(err.message);
+        return json(400, {error:safe ? err.message : 'Unable to use the table right now.'});
+      }
       json(400, {error:felt.publicError(err)});
     }
   });
@@ -150,8 +168,10 @@ function start(games) {
     for (const map of [grants, sessions]) for (const [key, value] of map) if (value.until < Date.now()) map.delete(key);
   }, 60000);
   clean.unref();
-  return async i => {
-    grants.set(i.user.id, {table:{guildId:i.guildId, channelId:i.channelId, userId:i.user.id}, until:Date.now()+300000});
+  return async (i, game = 'craps') => {
+    const grant = grants.get(i.user.id);
+    if (grant?.until > Date.now() && grant.table.guildId === i.guildId && grant.table.channelId === i.channelId) grant.game = game;
+    else grants.set(i.user.id, {table:{guildId:i.guildId, channelId:i.channelId, userId:i.user.id}, game, until:Date.now()+300000});
     await i.launchActivity();
   };
 }

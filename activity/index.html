@@ -1,5 +1,8 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NoNamePUG Craps</title><link rel="stylesheet" href="/__CRAPS_STYLE__"></head>
-<body><main><header><h1>NoNamePUG <em>Craps</em></h1><div><small>Available points</small><strong id="balance">—</strong></div></header>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NoNamePUG Casino</title><link rel="stylesheet" href="/__CRAPS_STYLE__"></head>
+<body><main><header><h1>NoNamePUG <em>Casino</em></h1><div><small>Available points</small><strong id="balance">—</strong></div></header>
+<nav id="casino-games" aria-label="Casino games" hidden>
+  <button data-game="craps">Craps</button><button data-game="blackjack">Blackjack</button><button data-game="roulette">Roulette</button>
+</nav>
 <section id="room" aria-labelledby="room-title">
   <h2 id="room-title" tabindex="-1">Craps room</h2>
   <p id="room-notice" role="status">Loading the craps room…</p>
@@ -15,11 +18,40 @@
 <section class="tools"><div><small>Choose your chip</small><div id="chips"></div></div><button id="roll" disabled>Roll dice</button></section>
 <p id="notice" role="status">Opening your table…</p>
 <details><summary>Odds & proposition bets</summary><div class="advanced"><select id="extras" aria-label="Additional wager"></select><button id="extraBet">Place bet</button></div></details>
-<section class="wagers"><h2>Your wagers</h2><ul id="bets"></ul></section></div></main>
+<section class="wagers"><h2>Your wagers</h2><ul id="bets"></ul></section></div>
+<section id="blackjack" class="casino-game" aria-labelledby="bj-title" hidden>
+  <h2 id="bj-title">Blackjack</h2>
+  <div class="felt bj-felt">
+    <div class="bj-dealer"><h3>Dealer</h3><div id="bj-dealer"></div></div>
+    <ol id="bj-seats" aria-label="Five blackjack seats"></ol>
+  </div>
+  <p id="bj-status" role="status"></p>
+  <small id="bj-clock"></small>
+  <div class="casino-controls">
+    <label id="bj-wager-label">Wager <input id="bj-wager" type="number" min="1" max="500" step="1" value="10"></label>
+    <button id="bj-open">Open table</button><button id="bj-deal">Deal now</button>
+    <button id="bj-hit">Hit</button><button id="bj-stand">Stand</button><button id="bj-double">Double</button><button id="bj-split">Split</button>
+  </div>
+  <p id="bj-error" role="status"></p>
+</section>
+<section id="roulette" class="casino-game" aria-labelledby="roulette-title" hidden>
+  <h2 id="roulette-title">Roulette</h2>
+  <div class="felt roulette-felt">
+    <div id="roulette-ball" aria-hidden="true">—</div>
+    <div id="roulette-grid" aria-label="Number bets"></div>
+    <div id="roulette-even" aria-label="Even-money bets"></div>
+  </div>
+  <div class="casino-controls">
+    <label>Wager <input id="roulette-wager" type="number" min="1" step="1" value="10"></label>
+    <button id="roulette-spin" disabled>Spin wheel</button>
+  </div>
+  <p id="roulette-status" role="status">Choose a number or an even-money bet.</p>
+</section>
+</main>
 <script>
   setTimeout(() => {
     const notice = document.getElementById('room-notice');
-    if (!notice.dataset.started) notice.textContent = 'The craps room could not load. Close the Activity and reopen it from !craps table.';
+    if (!notice.dataset.started) notice.textContent = 'The casino could not load. Close the Activity and reopen it from a casino command.';
   }, 12000);
 </script>
 <script type="module" src="/__CRAPS_CLIENT__"></script></body></html>

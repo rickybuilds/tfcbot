@@ -1,9 +1,11 @@
 import {DiscordSDK} from '@discord/embedded-app-sdk';
+import {casinoGames} from './casinoGames';
 const el=id=>document.getElementById(id);
 const roomNotice=el('room-notice');
 const nums=[4,5,6,8,9,10];
 let chip=10, session, current, pending=false, polling=false, generation=0;
 let lastSeenRoll, rolling=false, tableId;
+let activeGame='craps';
 const pipPositions=[[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
 const dice = [0,1].map(()=>{
   const die=document.createElement('span');
@@ -118,7 +120,7 @@ async function enter(slot){
 }
 el('back').onclick=()=>{backToRoom();void sync();};
 async function sync(){
-  if(pending||polling)return;const version=generation;polling=true;
+  if(activeGame!=='craps'||pending||polling)return;const version=generation;polling=true;
   try{const data=await api(tableId?'state/'+tableId:'state');if(version===generation){
     if(!tableId){drawRoom(data);return;}
     const newRoll=data.lastRoll?.eventId && lastSeenRoll && data.lastRoll.eventId!==lastSeenRoll;
@@ -151,21 +153,38 @@ async function act(action,pick){
 for(const b of document.querySelectorAll('[data-pick]'))b.onclick=()=>act('bet',b.dataset.pick);
 el('roll').onclick=()=>act('roll');el('extraBet').onclick=()=>act('bet',el('extras').value);
 draw();
+const otherGames=casinoGames(api, value=>{el('balance').textContent=value.toLocaleString();});
+const gameButtons=[...el('casino-games').querySelectorAll('button')];
+async function selectGame(game){
+  if(!['craps','blackjack','roulette'].includes(game))game='craps';
+  if(activeGame==='craps'&&pending)return;
+  activeGame=game;
+  generation++;
+  el('room').hidden=game!=='craps'||!!tableId;
+  el('table').hidden=game!=='craps'||!tableId;
+  for(const name of ['blackjack','roulette'])el(name).hidden=game!==name;
+  for(const button of gameButtons)button.setAttribute('aria-pressed',button.dataset.game===game);
+  if(game==='blackjack')await otherGames.pollBlackjack();
+  else if(game==='craps')await sync();
+}
+for(const button of gameButtons)button.onclick=()=>void selectGame(button.dataset.game);
 async function connect(){
-  const {clientId}=await startupStep('load the craps room settings',()=>api('config'));
+  const {clientId}=await startupStep('load the casino settings',()=>api('config'));
   const sdk=await startupStep('connect to Discord',async()=>{
     const client=new DiscordSDK(clientId);
     await client.ready();
     return client;
   });
   const {code}=await startupStep('authorize with Discord',()=>sdk.commands.authorize({client_id:clientId,response_type:'code',scope:['identify'],prompt:'none',state:''}));
-  const auth=await startupStep('start the craps room session',()=>api('session',{code}));
+  const auth=await startupStep('start the casino session',()=>api('session',{code}));
   await startupStep('confirm the Discord sign-in',()=>sdk.commands.authenticate({access_token:auth.access_token}));
   session=auth.session;
   const lobby=await startupStep('load the craps tables',()=>api('state'));
   drawRoom(lobby);
   roomNotice.textContent='Tables close after 10 minutes without play.';
-  setInterval(sync,2500);
+  el('casino-games').hidden=false;
+  await selectGame(auth.game || 'craps');
+  setInterval(()=>activeGame==='blackjack'?otherGames.pollBlackjack():sync(),2000);
 }
 async function startupStep(step, run){
   roomNotice.textContent=`Waiting to ${step}…`;
@@ -178,7 +197,7 @@ async function startupStep(step, run){
   }catch(error){
     console.warn('[craps activity] Startup failed:',step,error?.status ?? error?.name ?? 'SDK error');
     const detail=error?.status ? error.message+' ' : '';
-    throw Error(`Could not ${step}. ${detail}Close the Activity and reopen it from !craps table.`);
+    throw Error(`Could not ${step}. ${detail}Close the Activity and reopen it from a casino command.`);
   }finally{clearTimeout(timer);}
 }
 roomNotice.dataset.started='true';
