@@ -101,6 +101,12 @@ function register(registry,games,{clock=Date.now,casinoChannelId='',adminRoleId=
    const r=games.crapsJoin({...table,pick:rest[0],stake:amount(rest[1])});
    return m.channel.send({content:`🎲 <@${m.author.id}> joined with **${amount(rest[1])} points** on **${rest[0].toLowerCase()}**. Shooter: <@${r.shooter}>. Join with \`!craps join <pass|dont> <points>\`; then the shooter rolls.`,allowedMentions:{parse:[]},components:String(r.shooter)===String(m.author.id)?crapsButton(r.id):[]});
   }
+  if(action==='takeover'&&!rest.length){
+   if(!adminRoleId||!m.member?.roles?.cache?.has(String(adminRoleId)))return respond(m,'Only admins can take over a craps table.');
+   const round=games.crapsTakeover(table);
+   await respond(m,`🎲 <@${m.author.id}> is now the shooter for craps round **${round.id}**.`);
+   return;
+  }
   if(action==='cancel'&&!rest.length){games.crapsCancel(table);return respond(m,'🎲 Craps round cancelled; all wagers refunded.');}
   if(action==='place'&&rest.length===2){
    const r=games.crapsPlace({...table,number:/^(4|5|6|8|9|10)$/.test(rest[0])?Number(rest[0]):NaN,stake:amount(rest[1])});

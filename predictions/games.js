@@ -81,6 +81,14 @@ class PointGames {
    this.store.db.prepare("UPDATE point_craps_rounds SET state='cancelled',updated_at=? WHERE id=?").run(ctx.now,round.id);return {id:round.id};
   });
  }
+ crapsTakeover({guildId,channelId,userId,context:ctx}){
+  return this.store.operation(ctx,`craps-takeover:${guildId}:${channelId}:${userId}`,()=>{
+   const round=this.crapsStatus({guildId,channelId});
+   if(!round)throw new Error('Craps table has no active round');
+   this.store.db.prepare('UPDATE point_craps_rounds SET shooter=? WHERE id=?').run(String(userId),round.id);
+   return {...round,shooter:String(userId)};
+  });
+ }
  crapsRoll({roundId,guildId,channelId,userId,context:ctx}){
   return this.store.operation(ctx,`craps-roll:${roundId}:${guildId}:${channelId}:${userId}`,()=>{
    const round=this.crapsStatus({guildId,channelId});if(!round||round.id!==Number(roundId))throw new Error('Craps table is no longer active');
