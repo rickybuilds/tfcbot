@@ -2,6 +2,24 @@ import {DiscordSDK} from '@discord/embedded-app-sdk';
 const el=id=>document.getElementById(id);
 const nums=[4,5,6,8,9,10];
 let chip=10, session, current, pending=false, polling=false, generation=0;
+let lastSeenRoll, rolling=false;
+const faces=['⚀','⚁','⚂','⚃','⚄','⚅'];
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function showDice(dice){el('dice').textContent=dice?.length?dice.map(n=>faces[n-1]).join('  '):'⚀  ⚀';}
+async function animateDice(){
+  rolling=true;el('dice').classList.add('rolling');
+  for(let frame=0;frame<12;frame++){
+    showDice([Math.floor(Math.random()*6)+1,Math.floor(Math.random()*6)+1]);
+    await pause(85);
+  }
+  el('dice').classList.remove('rolling');rolling=false;
+  showDice(current?.dice);
+}
+function describeRoll(roll){
+  if(!roll)return;
+  const payouts=roll.payout.filter(item=>item.amount>0).map(item=>`${item.name} paid ${item.amount.toLocaleString()} pts`);
+  el('notice').textContent=`Rolled ${roll.sum}. ${payouts.length?payouts.join(' · '):'No payout this roll.'}`;
+}
 const names=new Map([['pass','Pass Line'],['dont','Don’t Pass'],['field','Field'],['come','Come'],['dontcome','Don’t Come']]);
 for(const n of nums){
   const b=document.createElement('button');b.dataset.pick='place_'+n;b.textContent=n;
@@ -29,7 +47,7 @@ function draw(){
   el('roll').disabled=!current?.active||pending;el('extraBet').disabled=!current?.active||pending;
   if(!current)return;
   el('phase').textContent=(current.point?'Point on · '+current.point:'Puck off · Come-out')+(current.shooter?' · You shoot':'');
-  el('dice').textContent='Last roll · '+(current.dice.join(' + ')||'—');
+  if(!rolling)showDice(current.dice);
   el('balance').textContent=current.balance.toLocaleString();el('bets').replaceChildren();
   for(const w of current.bets){
     const li=document.createElement('li');li.textContent=(names.get(key(w))||[w.kind,w.number].filter(Boolean).join(' '))+' · '+w.stake.toLocaleString()+' pts';
@@ -44,13 +62,24 @@ async function api(route, body){
 }
 async function sync(){
   if(pending||polling)return;const version=generation;polling=true;
-  try{const data=await api('state');if(version===generation){current=data;draw();}}
+  try{const data=await api('state');if(version===generation){
+    const newRoll=data.lastRoll?.eventId && lastSeenRoll && data.lastRoll.eventId!==lastSeenRoll;
+    current=data;draw();
+    if(newRoll){lastSeenRoll=data.lastRoll.eventId;pending=true;await animateDice();pending=false;draw();describeRoll(data.lastRoll);}
+    else if(data.lastRoll?.eventId)lastSeenRoll=data.lastRoll.eventId;
+  }}
   catch(e){if(version===generation){current=null;draw();el('notice').textContent=e.message;}}finally{polling=false;}
 }
 async function act(action,pick){
   if(!current||pending)return;pending=true;generation++;draw();
-  try{current=await api('play',{action,pick,stake:chip,id:crypto.randomUUID(),revision:current.revision});
-    el('notice').textContent=action==='roll'?'Dice rolled.':action==='take'?'Wager returned.':chip+' pts on '+names.get(pick)+'.';
+  try{
+    const animation=action==='roll'?animateDice():null;
+    current=await api('play',{action,pick,stake:chip,id:crypto.randomUUID(),revision:current.revision});
+    if(animation)await animation;
+    if(action==='roll'){
+      lastSeenRoll=current.lastRoll?.eventId;
+      showDice(current.dice);describeRoll(current.lastRoll);
+    }else el('notice').textContent=action==='take'?'Wager returned.':chip+' pts on '+names.get(pick)+'.';
   }catch(e){el('notice').textContent=e.message;}finally{pending=false;draw();await sync();}
 }
 for(const b of document.querySelectorAll('[data-pick]'))b.onclick=()=>act('bet',b.dataset.pick);

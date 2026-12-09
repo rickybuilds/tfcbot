@@ -106,9 +106,11 @@ class PointGames {
     }
     if(sum===7)this.store.db.prepare("UPDATE point_craps_places SET status='lost' WHERE round_id=? AND status='active' AND (working='on' OR (working='auto' AND ?='point'))").run(round.id,round.state);
    }
+   const lineResults=[];
    if(outcome){
     for(const b of this.store.db.prepare("SELECT * FROM point_craps_bets WHERE round_id=? AND status='active'").all(round.id)){
      const returned=outcome==='push'&&b.pick==='dont'?b.stake:b.pick===outcome?b.stake*2:0;
+     lineResults.push({userId:b.user_id,pick:b.pick,stake:b.stake,returned});
      if(returned)this.store.change(b.user_id,returned,ctx,{profit:Math.max(0,returned-b.stake),kind:'game_payout',entryKey:`payout:${b.user_id}`,metadata:{game:'craps',roundId:round.id,outcome}});
      const diff=returned-b.stake;if(diff)this.store.entry(ctx,{kind:diff>0?'house_funding':'house_collection',amount:Math.abs(diff),entryKey:`house:${b.user_id}`,metadata:{game:'craps',roundId:round.id}});
     }
@@ -121,7 +123,7 @@ class PointGames {
     this.store.db.prepare("UPDATE point_craps_places SET round_id=? WHERE round_id=? AND status='active'").run(nextRoundId,round.id);
     this.store.db.prepare("UPDATE point_craps_wagers SET round_id=? WHERE round_id=? AND status='active'").run(nextRoundId,round.id);
    }
-   return {id:round.id,dice,sum,point,state,outcome,shooter:String(userId),placePayouts,wagerResults,firePoints:fire.made,fireInPlay:fire.inPlay,nextRoundId};
+   return {id:round.id,dice,sum,point,state,outcome,shooter:String(userId),lineResults,placePayouts,wagerResults,firePoints:fire.made,fireInPlay:fire.inPlay,nextRoundId};
   });
  }
  give({userId,recipientId,points,context:ctx}){

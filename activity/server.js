@@ -9,9 +9,15 @@ const {options} = require('../predictions/crapsPanel');
 function state(games, table) {
   const {round, bets} = felt.snapshot(games, table);
   const last = JSON.parse(games.store.metadata(felt.rollKey(table), 'null'));
+  const payout = last && [
+    ...(last.lineResults || []).filter(b => b.userId === table.userId).map(b => ({name: b.pick === 'dont' ? 'Don’t Pass' : 'Pass Line', amount: b.returned, stake: b.stake})),
+    ...(last.placePayouts || []).filter(b => b.userId === table.userId).map(b => ({name: `Place ${b.number}`, amount: b.profit, stake: 0})),
+    ...(last.wagerResults || []).filter(b => b.userId === table.userId).map(b => ({name: `${b.kind}${b.number ? ` ${b.number}` : ''}`, amount: b.returned ?? b.profit, stake: b.stake || 0})),
+  ];
   return {
     revision: felt.revision(round), point: round?.point || 0, active: !!round,
     shooter: round?.shooter === table.userId, dice: last?.dice || [],
+    lastRoll: last ? {eventId: last.eventId, dice: last.dice, sum: last.sum, outcome: last.outcome, payout} : null,
     balance: games.store.account(table.userId)?.balance ?? 1000,
     bets: bets.filter(b => b.user_id === table.userId).map(({kind, number, stake}) => ({kind, number, stake})),
   };

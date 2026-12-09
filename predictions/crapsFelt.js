@@ -137,7 +137,7 @@ function roll(games, table, roundId, context) {
       "SELECT 1 FROM prediction_transactions WHERE operation_key=? AND entry_key='result'",
     ).get(context.operationKey);
     const result = games.crapsRoll({...table, roundId, context});
-    if (!replay) games.store.setMetadata(rollKey(table), JSON.stringify(result));
+    if (!replay) games.store.setMetadata(rollKey(table), JSON.stringify({...result, eventId: context.operationKey}));
     return result;
   });
 }
