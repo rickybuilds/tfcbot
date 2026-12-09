@@ -123,10 +123,7 @@ class PickupReplayDelivery {
           const delay = waiting ? 30000 : Math.min(15 * 60000, 30000 * 2 ** Math.min(job.attempts, 5));
           this.db.prepare("UPDATE pickup_replay_delivery_jobs SET attempts=attempts+?,next_attempt=?,last_error=?,updated_at=? WHERE server_key=? AND match_id=?")
             .run(waiting ? 0 : 1, Date.now() + delay, error.message.slice(0, 2000), Date.now(), job.server_key, job.match_id);
-          if (waiting) {
-            const reason = error.code === 73 ? "maintenance busy" : "details pending";
-            this.logger.log(`[replay-delivery] ${job.match_id}: ${reason}; retry in ${delay / 1000}s; ${error.message}`);
-          } else {
+          if (!waiting) {
             this.logger.error(`[replay-delivery] ${job.match_id}: ${error.message}; retry in ${delay / 1000}s`);
           }
         }
