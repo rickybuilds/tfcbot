@@ -88,6 +88,7 @@ module.exports = {
 
           if (embeds.length > 0)
             return message.channel.send({ embeds });
+          return message.channel.send("Timeleft is unavailable for the armed matches.");
         }
 
         // 🧩 Case 3: nothing armed → show all live servers
@@ -190,8 +191,17 @@ module.exports = {
 
     try {
       const serverCfg = servers[requestedServer];
-      const rawMap = await runRconCommand(requestedServer, "status");
-      const rawTime = await runRconCommand(requestedServer, "mp_timeleft");
+      const readField = async (command) => {
+        try {
+          return await runRconCommand(requestedServer, command);
+        } catch (err) {
+          if (!armedMatch) throw err;
+          console.warn(`[!timeleft] ${requestedServer} ${command} failed:`, err.message);
+          return null;
+        }
+      };
+      const rawMap = await readField("status");
+      const rawTime = await readField("mp_timeleft");
 
       let mapName = armedMatch?.map || "Unknown";
       const mapLine = String(rawMap || "")
