@@ -6,6 +6,7 @@ const {createHash, randomBytes} = require('node:crypto');
 const felt = require('../predictions/crapsFelt');
 const {options} = require('../predictions/crapsPanel');
 const {createRoom} = require('./room');
+const {createPresence} = require('./presence');
 const blackjack = require('./blackjack');
 const SESSION_MS = 2 * 60 * 60 * 1000;
 
@@ -68,6 +69,7 @@ function start(games, onBlackjackChange = () => {}) {
   }
   const grants = new Map(), sessions = new Map();
   const room = createRoom(games);
+  const presence = createPresence(room);
   const style = asset('style.css');
   const version = data => createHash('sha256').update(data).digest('hex').slice(0, 16);
   const script = `craps-room-${version(bundle)}.js`;
@@ -108,7 +110,7 @@ function start(games, onBlackjackChange = () => {}) {
           console.warn('[craps activity] Discord identity lookup rejected', who.status);
           return json(401, {error:'Discord sign-in expired.'});
         }
-        const {id} = await who.json(), grant = grants.get(id);
+        const {id,global_name,username} = await who.json(), grant = grants.get(id);
         const now = Date.now();
         if (!grant || grant.until <= now) return json(403, {error:'Launch the Activity from a casino command to join.'});
         // Pop-out and refresh can create a new iframe. Reuse the room session
@@ -118,10 +120,15 @@ function start(games, onBlackjackChange = () => {}) {
           grant.until = now + SESSION_MS;
           sessions.set(grant.session, {table:grant.table, until:grant.until});
         }
+        sessions.get(grant.session).name = global_name || username || 'Player';
         return json(200, {session:grant.session, access_token, game:grant.game});
       }
       const session = sessions.get((req.headers.authorization || '').replace(/^Bearer /, ''));
       if (!session || session.until <= Date.now()) return json(401, {error:'Launch the Activity from a casino command to sign in again.'});
+      if (url === '/presence' && req.method === 'POST') {
+        const body = await readBody(req);
+        return json(200, {players:presence.visit(session,body,Date.now())});
+      }
       if (url === '/blackjack' && req.method === 'GET') return json(200, blackjack.snapshot(games, session.table));
       if (['/blackjack','/roulette','/keno'].includes(url) && req.method === 'POST') {
         const body = await readBody(req);
@@ -168,6 +175,7 @@ function start(games, onBlackjackChange = () => {}) {
   expire();
   setInterval(expire, 1000).unref();
   const clean = setInterval(() => {
+    presence.prune(Date.now());
     for (const map of [grants, sessions]) for (const [key, value] of map) if (value.until < Date.now()) map.delete(key);
   }, 60000);
   clean.unref();

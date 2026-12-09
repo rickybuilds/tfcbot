@@ -21,6 +21,11 @@
 @media(prefers-reduced-motion:reduce){#dice.rolling .die{animation:none}}
 
 #casino-games{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+#presence{margin-bottom:18px;padding:10px 0;border-block:1px solid #42544b}
+#presence-list{max-height:136px;overflow:auto;margin:8px 0 0}
+#presence-list li{margin:0;padding:5px 2px;font-size:14px}
+#presence-list strong{min-width:0;overflow-wrap:anywhere}
+#presence-list span{color:#bbcac0;text-align:right}
 #casino-games button[aria-pressed=true],.casino-controls button:not(:disabled):first-of-type{background:#f3cc79;color:#182b20;border-color:#b08134}
 .casino-game h2{margin-bottom:14px;font-size:clamp(28px,5vw,40px)}
 .casino-game h3{margin:0 0 8px;font:normal 20px Georgia,serif}

@@ -2,6 +2,8 @@
 
 Run `!casino` and select **Open Casino** to pick a game.
 
+**Players here** shows Discord display names and the last game or Craps table each person was viewing in the same casino channel. The roster updates every five seconds and drops entries after twenty seconds without an update.
+
 Run `!craps table` and select **Open Craps Room**. Pick one of three shared Activity tables, select a chip, and tap the felt. Additional wagers are under **Odds & proposition bets**. Everyone at a table sees the same rolls and their own wagers. The casino channel's command and message-panel wagers use their own table.
 
 An Activity table closes after ten minutes without a successful bet, roll, or wager removal. Unresolved stakes are returned, and players at the closed table go back to the room. Joining or viewing a table already in play does not reset the timer.

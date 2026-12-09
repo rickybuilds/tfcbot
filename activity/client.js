@@ -104,6 +104,7 @@ function backToRoom(message='Tables close after 10 minutes without play.'){
   generation++;tableId=null;current=null;lastSeenRoll=null;
   el('table').hidden=true;el('room').hidden=false;
   el('room-notice').textContent=message;el('room-title').focus();
+  void syncPresence();
 }
 async function enter(slot){
   if(pending)return;
@@ -115,6 +116,7 @@ async function enter(slot){
     el('table-title').textContent='Table '+slot;
     el('notice').textContent='Select a chip, then tap a wager.';
     el('table-title').focus();
+    void syncPresence();
   }catch(e){el('room-notice').textContent=e.message;}
   finally{pending=false;draw();for(const {button} of tableRows.values())button.disabled=false;}
 }
@@ -155,6 +157,29 @@ el('roll').onclick=()=>act('roll');el('extraBet').onclick=()=>act('bet',el('extr
 draw();
 const otherGames=casinoGames(api, value=>{el('balance').textContent=value.toLocaleString();});
 const gameButtons=[...el('casino-games').querySelectorAll('button')];
+let checkingPresence=false, lastRoster;
+async function syncPresence(){
+  if(checkingPresence||!session)return;
+  checkingPresence=true;
+  try{
+    const {players}=await api('presence',{game:activeGame,tableId:activeGame==='craps'?tableId:null});
+    const roster=JSON.stringify(players);
+    if(roster===lastRoster)return;
+    lastRoster=roster;
+    el('presence-count').textContent='Players here ('+players.length+')';
+    el('presence-list').replaceChildren(...players.map(({name,location,you})=>{
+      const item=document.createElement('li'), label=document.createElement('strong'), place=document.createElement('span');
+      label.textContent=name+(you?' (you)':'');
+      place.textContent=location;
+      item.append(label,place);
+      return item;
+    }));
+    el('presence').hidden=false;
+  }catch{
+    lastRoster=undefined;
+    el('presence').hidden=true;
+  }finally{checkingPresence=false;}
+}
 async function selectGame(game){
   if(!['casino','craps','blackjack','roulette','keno'].includes(game))game='craps';
   if(activeGame==='craps'&&pending)return;
@@ -165,6 +190,7 @@ async function selectGame(game){
   el('casino-home').hidden=game!=='casino';
   for(const name of ['blackjack','roulette','keno'])el(name).hidden=game!==name;
   for(const button of gameButtons)button.setAttribute('aria-pressed',button.dataset.game===game);
+  void syncPresence();
   if(game==='blackjack')await otherGames.pollBlackjack();
   else if(game==='craps')await sync();
 }
@@ -186,6 +212,7 @@ async function connect(){
   roomNotice.textContent='Tables close after 10 minutes without play.';
   el('casino-games').hidden=false;
   await selectGame(auth.game || 'craps');
+  setInterval(syncPresence,5000);
   setInterval(()=>activeGame==='blackjack'?otherGames.pollBlackjack():sync(),2000);
 }
 async function startupStep(step, run){

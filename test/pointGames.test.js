@@ -4,6 +4,24 @@ const {PredictionStore}=require("../predictions/store");
 const {PointGames}=require("../predictions/games");
 function setup(t,number=()=>0){const db=new Database(":memory:");t.after(()=>db.close());const store=new PredictionStore(db);return {store,games:new PointGames(store,{randomInt:number})};}
 const ctx=(id,now=1000,actorId="a")=>({operationKey:id,actorId,now});
+test('Casino presence deduplicates pop-outs, validates table locations and drops idle players',()=>{
+ const {createPresence}=require('../activity/presence');
+ const presence=createPresence({get:(table,id)=>table.channelId==='c'&&id==='table-1'?{slot:1,deadline:18000}:undefined});
+ const user=(userId,name,channelId='c')=>({name,table:{guildId:'g',channelId,userId}});
+ const a=user('a','Alex'), b=user('b','Bex');
+ presence.visit(a,{game:'casino'},0);
+ presence.visit(a,{game:'craps',tableId:'table-1'},1000);
+ const roster=presence.visit(b,{game:'roulette'},2000);
+ assert.deepEqual(roster,[
+  {name:'Bex',location:'Roulette',you:true},
+  {name:'Alex',location:'Craps · Table 1',you:false},
+ ]);
+ const otherChannel=presence.visit(user('a','Alex','other'),{game:'craps',tableId:'table-1'},2001);
+ assert.deepEqual(otherChannel,[{name:'Alex',location:'Craps room',you:true}]);
+ assert.equal(presence.visit(b,{game:'craps',tableId:'table-1'},18000)[0].location,'Craps room');
+ assert.equal(presence.visit(b,{game:'keno'},21000).length,1);
+ assert.throws(()=>presence.visit(a,{game:'invented'},22000),/Choose a casino game/);
+});
 test("roulette pays standard single-zero bets and allows immediate repeat spins",t=>{
  const {store,games}=setup(t,()=>1);
  const first=games.roulette({guildId:"g",userId:"a",pick:"red",stake:100,context:ctx("one")});
