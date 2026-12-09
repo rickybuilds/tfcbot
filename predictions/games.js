@@ -1,6 +1,7 @@
 "use strict";
 const crypto=require("node:crypto");
-const RED=new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+const rouletteRules=require('./rouletteRules');
+const KENO_RETURNS=[0,0,1,3,25,180];
 class PointGames {
  constructor(store,{randomInt=crypto.randomInt,maxStake=100}={}){
   if(!Number.isSafeInteger(maxStake)||maxStake<1)throw new Error("Invalid games configuration");
@@ -161,11 +162,47 @@ class PointGames {
   if(!numberPick&&!['red','black','odd','even','low','high'].includes(pick))throw new Error("Choose red, black, odd, even, low, high, or a number from 0 to 36");
   return this.store.operation(ctx,`roulette:${guildId}:${userId}:${pick}:${stake}`,()=>{
    this.checkPause();
-   const number=this.randomInt(37),color=number===0?'green':RED.has(number)?'red':'black';
-   const won=numberPick?number===Number(pick):number!==0&&(pick===color||(pick==='odd'&&number%2===1)||(pick==='even'&&number%2===0)||(pick==='low'&&number<=18)||(pick==='high'&&number>=19));
-   const returned=won?stake*(numberPick?36:2):0;
+   const number=this.randomInt(37),color=rouletteRules.color(number),bet=rouletteRules.bets.get(pick);
+   const returned=bet.numbers.includes(number)?stake*bet.returns:0;
    this.play(userId,stake,returned,ctx,'roulette',{pick,number,color});
    return {number,color,pick,stake,returned};
+  });
+ }
+ rouletteSpin({guildId,userId,bets,context:ctx}){
+  if(!Array.isArray(bets)||!bets.length||bets.length>rouletteRules.bets.size)throw Error('Choose at least one roulette bet');
+  const seen=new Set();
+  const wagers=bets.map(bet=>{
+   if(!rouletteRules.bets.has(bet?.pick)||seen.has(bet.pick))throw Error('Choose valid, distinct roulette bets');
+   seen.add(bet.pick);this.stake(bet.stake);
+   return {pick:bet.pick,stake:bet.stake};
+  }).sort((a,b)=>a.pick.localeCompare(b.pick));
+  const stake=wagers.reduce((sum,bet)=>sum+bet.stake,0);
+  this.stake(stake);
+  return this.store.operation(ctx,JSON.stringify(['roulette-spin',guildId,userId,wagers]),()=>{
+   this.checkPause();
+   const number=this.randomInt(37),color=rouletteRules.color(number);
+   const results=wagers.map(wager=>{
+    const bet=rouletteRules.bets.get(wager.pick);
+    return {...wager,returned:bet.numbers.includes(number)?wager.stake*bet.returns:0};
+   });
+   const returned=results.reduce((sum,bet)=>sum+bet.returned,0);
+   this.play(userId,stake,returned,ctx,'roulette',{number,color,bets:results});
+   return {number,color,stake,returned,bets:results};
+  });
+ }
+ keno({guildId,userId,picks,stake,context:ctx}){
+  this.stake(stake);
+  if(!Array.isArray(picks)||picks.length!==5||new Set(picks).size!==5||picks.some(n=>!Number.isInteger(n)||n<1||n>80))
+   throw Error('Choose five distinct Keno numbers from 1 to 80');
+  const selected=[...picks].sort((a,b)=>a-b);
+  return this.store.operation(ctx,JSON.stringify(['keno',guildId,userId,selected,stake]),()=>{
+   this.checkPause();
+   const pool=Array.from({length:80},(_,i)=>i+1);
+   const drawn=Array.from({length:20},()=>pool.splice(this.randomInt(pool.length),1)[0]).sort((a,b)=>a-b);
+   const hits=selected.filter(number=>drawn.includes(number));
+   const returned=stake*KENO_RETURNS[hits.length];
+   this.play(userId,stake,returned,ctx,'keno',{selected,drawn,hits});
+   return {selected,drawn,hits,stake,returned};
   });
  }
  baccarat({userId,pick,stake,context:ctx}){

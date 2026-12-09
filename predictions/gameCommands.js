@@ -86,8 +86,15 @@ function register(registry,games,{clock=Date.now,casinoChannelId='',adminRoleId=
    scheduleBj(round);
    void refreshBj(round).catch(error=>console.error('[blackjack activity refresh]',error));
  });
- const sendCasinoActivity=(m,game,label)=>m.channel.send({content:game==='blackjack'?'🃏 **Blackjack · 5 seats**':'**Roulette**',
+ const activityTitles={blackjack:'🃏 **Blackjack · 5 seats**',roulette:'**Roulette**',keno:'**Keno**',casino:'**Casino**'};
+ const sendCasinoActivity=(m,game,label)=>m.channel.send({content:activityTitles[game],
    components:[{type:1,components:[{type:2,style:1,label,custom_id:`casino-activity:${game}`}]}]});
+ registry.set('casino',wrap(async(m)=>launchActivity
+   ? sendCasinoActivity(m,'casino','Open Casino')
+   : respond(m,'The Casino Activity is unavailable right now.'),true));
+ registry.set('keno',wrap(async(m)=>launchActivity
+   ? sendCasinoActivity(m,'keno','Play Keno')
+   : respond(m,'The Casino Activity is unavailable right now.'),true));
  const crapsCommand=wrap(async(m,args,context)=>{
   const [action,...rest]=args,table={guildId:m.guild.id,channelId:m.channel.id,userId:m.author.id,context};
   if(action==='table'&&!rest.length){
@@ -186,7 +193,7 @@ function register(registry,games,{clock=Date.now,casinoChannelId='',adminRoleId=
   await m.channel.send({content:`⚔️ <@${m.author.id}> challenged <@${opponent.id}> for ${amount(args[1])} points. The challenge expires <t:${Math.floor(r.expiresAt/1000)}:R>. Both players need enough points when accepted.`,allowedMentions:{parse:[]},components:[{type:1,components:[{type:2,style:3,label:'Accept Duel',custom_id:`point-duel:accept:${m.id}`},{type:2,style:4,label:'Decline Duel',custom_id:`point-duel:decline:${m.id}`}]}]});
  },true));
  return async function handleInteraction(i){
-  const activityGame=/^casino-activity:(blackjack|roulette)$/.exec(i.customId)?.[1];
+  const activityGame=/^casino-activity:(casino|blackjack|roulette|keno)$/.exec(i.customId)?.[1];
   if((i.customId==='craps-activity'||activityGame) && i.isButton()){
    if(launchActivity && i.guildId && i.channelId===casinoChannelId) await launchActivity(i,activityGame);
    else await i.reply({content:'The Casino Activity is unavailable here.',ephemeral:true});

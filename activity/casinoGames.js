@@ -1,5 +1,5 @@
 const el = id => document.getElementById(id);
-const red = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+import {setupNumberGames} from './numberGames';
 const ranks = {1:'A', 11:'J', 12:'Q', 13:'K'};
 
 function element(tag, text, className) {
@@ -27,7 +27,6 @@ function cards(values, hidden = false) {
 export function casinoGames(api, balance) {
   let round, lastState, roundSignature, blackjackPending = false, polling = false, version = 0;
   const blackjackVisible = () => !el('blackjack').hidden;
-  const rouletteVisible = () => !el('roulette').hidden;
   const moves = ['hit','stand','double','split'];
 
   function updateClock() {
@@ -133,51 +132,5 @@ export function casinoGames(api, balance) {
     el('bj-' + move).onclick = () => blackjackAction(move, move === 'split' ? {stake:el('bj-wager').valueAsNumber} : {});
   }
 
-  let pick, spinning = false;
-  const ball = el('roulette-ball');
-  const spin = el('roulette-spin');
-  const rouletteStatus = el('roulette-status');
-  const choices = new Map();
-  function addBet(group, key, label, color) {
-    const button = element('button', label, color ? 'pocket ' + color : '');
-    button.setAttribute('aria-pressed','false');
-    button.onclick = () => {
-      choices.get(pick)?.setAttribute('aria-pressed','false');
-      pick = key;
-      button.setAttribute('aria-pressed','true');
-      spin.disabled = false;
-    };
-    choices.set(key, button);
-    el(group).append(button);
-  }
-  for (let n = 0; n <= 36; n++) addBet('roulette-grid', String(n), String(n), n === 0 ? 'green' : red.has(n) ? 'red' : 'black');
-  for (const [key,label] of [['low','1–18'],['even','Even'],['red','Red'],['black','Black'],['odd','Odd'],['high','19–36']]) {
-    addBet('roulette-even', key, label, ['red','black'].includes(key) ? key : null);
-  }
-  spin.onclick = async () => {
-    if (spinning || !pick) return;
-    const wager = el('roulette-wager');
-    if (!wager.reportValidity() || !wager.value) return;
-    spinning = true;
-    for (const button of choices.values()) button.disabled = true;
-    spin.disabled = wager.disabled = true;
-    ball.className = 'spinning';
-    rouletteStatus.textContent = 'Spinning…';
-    try {
-      const result = await api('roulette', {id:crypto.randomUUID(), pick, stake:wager.valueAsNumber});
-      if (rouletteVisible()) balance(result.balance);
-      ball.textContent = result.number;
-      ball.className = result.color;
-      const net = result.returned - result.stake;
-      rouletteStatus.textContent = `${result.number} ${result.color}. ${net > 0 ? '+' : ''}${net.toLocaleString()} points.`;
-    } catch (error) {
-      ball.classList.remove('spinning');
-      rouletteStatus.textContent = error.message;
-    } finally {
-      spinning = false;
-      spin.disabled = wager.disabled = false;
-      for (const button of choices.values()) button.disabled = false;
-    }
-  };
-  return {pollBlackjack};
+  return {pollBlackjack, setLimit:setupNumberGames(api, balance)};
 }

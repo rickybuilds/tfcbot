@@ -91,7 +91,7 @@ function start(games, onBlackjackChange = () => {}) {
       if (req.method === 'GET' && assets.has(url)) {
         const asset = assets.get(url); res.writeHead(200, {'Content-Type':asset.type}); return res.end(asset.data);
       }
-      if (req.method === 'GET' && url === '/config') return json(200, {clientId});
+      if (req.method === 'GET' && url === '/config') return json(200, {clientId, maxStake:games.maxStake});
       if (url === '/session' && req.method === 'POST') {
         const {code} = await readBody(req);
         if (typeof code !== 'string' || !code.length || code.length > 512) return json(400, {error:'Invalid authorization code.'});
@@ -123,7 +123,7 @@ function start(games, onBlackjackChange = () => {}) {
       const session = sessions.get((req.headers.authorization || '').replace(/^Bearer /, ''));
       if (!session || session.until <= Date.now()) return json(401, {error:'Launch the Activity from a casino command to sign in again.'});
       if (url === '/blackjack' && req.method === 'GET') return json(200, blackjack.snapshot(games, session.table));
-      if ((url === '/blackjack' || url === '/roulette') && req.method === 'POST') {
+      if (['/blackjack','/roulette','/keno'].includes(url) && req.method === 'POST') {
         const body = await readBody(req);
         if (!/^[a-f0-9-]{36}$/.test(body?.id || '')) throw Error('Choose a valid table action.');
         const context = {operationKey:`activity:${url}:${session.table.userId}:${body.id}`, actorId:session.table.userId, now:Date.now()};
@@ -132,7 +132,10 @@ function start(games, onBlackjackChange = () => {}) {
           onBlackjackChange(games.blackjackStatusById(id));
           return json(200, blackjack.snapshot(games, session.table));
         }
-        const result = games.roulette({...session.table, pick:body.pick, stake:body.stake, context});
+        const {pick,stake,bets,picks}=body;
+        const args = {...session.table,pick,stake,bets,picks,context};
+        const result = url === '/keno' ? games.keno(args)
+          : body.bets === undefined ? games.roulette(args) : games.rouletteSpin(args);
         return json(200, {...result, balance:games.store.account(session.table.userId).balance});
       }
       const joining = url === '/enter' && req.method === 'POST';
@@ -150,7 +153,7 @@ function start(games, onBlackjackChange = () => {}) {
       json(200, {...state(games, entry.table), tableId:entry.id, slot:entry.slot, deadline:entry.deadline});
     } catch (err) {
       if (url === '/session') console.warn('[craps activity] session setup failed', err.name);
-      if (url === '/blackjack' || url === '/roulette') {
+      if (['/blackjack','/roulette','/keno'].includes(url)) {
         const safe = /^(Blackjack |Only the |A blackjack |No players |You already |Double |Split |Choose |Stake must|Insufficient funds|Point games are paused)/.test(err.message);
         return json(400, {error:safe ? err.message : 'Unable to use the table right now.'});
       }
@@ -182,7 +185,7 @@ async function readBody(req) {
   const chunks = [];
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 4096) throw Error('Choose a smaller request.');
+    if (size > 8192) throw Error('Choose a smaller request.');
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString());

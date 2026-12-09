@@ -156,20 +156,22 @@ draw();
 const otherGames=casinoGames(api, value=>{el('balance').textContent=value.toLocaleString();});
 const gameButtons=[...el('casino-games').querySelectorAll('button')];
 async function selectGame(game){
-  if(!['craps','blackjack','roulette'].includes(game))game='craps';
+  if(!['casino','craps','blackjack','roulette','keno'].includes(game))game='craps';
   if(activeGame==='craps'&&pending)return;
   activeGame=game;
   generation++;
   el('room').hidden=game!=='craps'||!!tableId;
   el('table').hidden=game!=='craps'||!tableId;
-  for(const name of ['blackjack','roulette'])el(name).hidden=game!==name;
+  el('casino-home').hidden=game!=='casino';
+  for(const name of ['blackjack','roulette','keno'])el(name).hidden=game!==name;
   for(const button of gameButtons)button.setAttribute('aria-pressed',button.dataset.game===game);
   if(game==='blackjack')await otherGames.pollBlackjack();
   else if(game==='craps')await sync();
 }
 for(const button of gameButtons)button.onclick=()=>void selectGame(button.dataset.game);
 async function connect(){
-  const {clientId}=await startupStep('load the casino settings',()=>api('config'));
+  const {clientId,maxStake}=await startupStep('load the casino settings',()=>api('config'));
+  otherGames.setLimit(maxStake);
   const sdk=await startupStep('connect to Discord',async()=>{
     const client=new DiscordSDK(clientId);
     await client.ready();

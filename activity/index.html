@@ -1,8 +1,9 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NoNamePUG Casino</title><link rel="stylesheet" href="/__CRAPS_STYLE__"></head>
 <body><main><header><h1>NoNamePUG <em>Casino</em></h1><div><small>Available points</small><strong id="balance">—</strong></div></header>
 <nav id="casino-games" aria-label="Casino games" hidden>
-  <button data-game="craps">Craps</button><button data-game="blackjack">Blackjack</button><button data-game="roulette">Roulette</button>
+  <button data-game="casino">Lobby</button><button data-game="craps">Craps</button><button data-game="blackjack">Blackjack</button><button data-game="roulette">Roulette</button><button data-game="keno">Keno</button>
 </nav>
+<section id="casino-home" hidden><h2>Choose a game</h2></section>
 <section id="room" aria-labelledby="room-title">
   <h2 id="room-title" tabindex="-1">Craps room</h2>
   <p id="room-notice" role="status">Loading the craps room…</p>
@@ -38,14 +39,36 @@
   <h2 id="roulette-title">Roulette</h2>
   <div class="felt roulette-felt">
     <div id="roulette-ball" aria-hidden="true">—</div>
-    <div id="roulette-grid" aria-label="Number bets"></div>
-    <div id="roulette-even" aria-label="Even-money bets"></div>
+    <div class="roulette-scroll" tabindex="0" aria-label="Roulette felt, scroll for the full board">
+      <div class="roulette-layout" id="roulette-layout">
+        <div id="roulette-grid" aria-label="Number and column bets"></div>
+        <div id="roulette-dozens" aria-label="Dozen bets"></div>
+        <div id="roulette-even" aria-label="Even-money bets"></div>
+      </div>
+    </div>
   </div>
   <div class="casino-controls">
-    <label>Wager <input id="roulette-wager" type="number" min="1" step="1" value="10"></label>
+    <label>Chip value <input id="roulette-wager" type="number" min="1" step="1" value="10" required></label>
+    <label>More bets <select id="roulette-combo"></select></label>
+    <button id="roulette-add" disabled>Add chip</button>
+    <button id="roulette-clear" disabled>Clear bets</button>
     <button id="roulette-spin" disabled>Spin wheel</button>
   </div>
-  <p id="roulette-status" role="status">Choose a number or an even-money bet.</p>
+  <p id="roulette-status" role="status">Click a number or the dot between two numbers to add a chip.</p>
+  <h3>Chips on the felt <span id="roulette-total"></span></h3>
+  <ul id="roulette-bets"></ul>
+</section>
+<section id="keno" class="casino-game" aria-labelledby="keno-title" hidden>
+  <h2 id="keno-title">Keno</h2>
+  <p>Pick five numbers. Twenty numbers are drawn.</p>
+  <div class="felt keno-felt" id="keno-grid" aria-label="Keno numbers"></div>
+  <div class="casino-controls">
+    <label>Wager <input id="keno-wager" type="number" min="1" step="1" value="10" required></label>
+    <button id="keno-clear" disabled>Clear picks</button>
+    <button id="keno-draw" disabled>Draw numbers</button>
+  </div>
+  <p id="keno-status" role="status">0 of 5 selected</p>
+  <p class="keno-payout">Total returns for 2, 3, 4, or 5 matches are 1×, 3×, 25×, or 180× the wager.</p>
 </section>
 </main>
 <script>

@@ -15,6 +15,31 @@ test("roulette pays standard single-zero bets and allows immediate repeat spins"
  assert.equal(games.roulette({guildId:"g",userId:"a",pick:"1",stake:1,context:ctx("four",121000)}).returned,36);
  assert.equal(store.assertAccounting(),true);
 });
+test('roulette settles split and outside bets on one spin, atomically and once',t=>{
+ let spins=0;
+ const {store,games}=setup(t,()=>{spins++;return 2;});
+ const args={guildId:'g',userId:'a',context:ctx('felt-spin'),bets:[
+  {pick:'1:2',stake:5},{pick:'black',stake:10},{pick:'red',stake:5},{pick:'column2',stake:2},
+ ]};
+ const result=games.rouletteSpin(args);
+ assert.equal(result.returned,116);assert.equal(result.stake,22);
+ assert.equal(store.account('a').balance,1094);
+ assert.deepEqual(games.rouletteSpin({...args,bets:[...args.bets].reverse()}),result);
+ for(const bets of [[{pick:'3:4',stake:5}],[{pick:'red',stake:51},{pick:'black',stake:50}],[{pick:'red',stake:5},{pick:'red',stake:5}]]){
+  assert.throws(()=>games.rouletteSpin({...args,bets,context:ctx('invalid-felt')}),/Choose|Stake/);
+ }
+ assert.equal(spins,1);assert.equal(store.assertAccounting(),true);
+});
+test('keno draws 20 unique numbers and pays verified matches once',t=>{
+ const {store,games}=setup(t,()=>0);
+ const args={guildId:'g',userId:'a',picks:[20,1,2,3,80],stake:10,context:ctx('keno')};
+ const result=games.keno(args);
+ assert.equal(result.drawn.length,20);assert.equal(new Set(result.drawn).size,20);
+ assert.deepEqual(result.hits,[1,2,3,20]);assert.equal(result.returned,250);
+ assert.deepEqual(games.keno({...args,picks:[...args.picks].reverse()}),result);
+ assert.throws(()=>games.keno({...args,picks:[1,1,2,3,4],context:ctx('bad-keno')}),/distinct/);
+ assert.equal(store.account('a').balance,1240);assert.equal(store.assertAccounting(),true);
+});
 test("coin flip loss and invalid stakes do not corrupt accounts",t=>{
  const {store,games}=setup(t,()=>1);
  assert.throws(()=>games.coinflip({userId:"a",pick:"heads",stake:101,context:ctx("bad")}),/stake/i);
