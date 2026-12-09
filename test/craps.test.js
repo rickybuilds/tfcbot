@@ -69,13 +69,15 @@ test('place bets pay profit on every hit, carry across points and lose on seven'
  roll('next-point',comeout.nextRoundId);const hit2=roll('six-again',comeout.nextRoundId);assert.equal(hit2.placePayouts[0].profit,70);
  const seven=roll('seven-out',comeout.nextRoundId);assert.equal(seven.outcome,'dont');assert.equal(store.account('a').balance,1070);assert.equal(store.assertAccounting(),true);
 });
-test('place bets validate timing, number, stake, duplicates and can be taken down',t=>{
+test('place bets validate timing, number, and stake and can be topped up or taken down',t=>{
  const {games,store}=setup(t,[2,3]);const base={guildId:'g',channelId:'c',userId:'a'};
  games.crapsJoin({...base,pick:'pass',stake:10,context:ctx('join')});assert.throws(()=>games.crapsPlace({...base,number:6,stake:6,context:ctx('early')}),/point/i);
  const r=games.crapsStatus(base);games.crapsRoll({...base,roundId:r.id,context:ctx('roll')});
  assert.throws(()=>games.crapsPlace({...base,number:7,stake:6,context:ctx('invalid')}),/Choose/i);
- games.crapsPlace({...base,number:6,stake:7,context:ctx('place')});assert.throws(()=>games.crapsPlace({...base,number:6,stake:7,context:ctx('dup')}),/already/i);
- games.crapsPlace({...base,number:8,stake:20,context:ctx('place8')});assert.equal(store.account('a').balance,963);games.crapsTake({...base,number:6,context:ctx('take')});assert.equal(store.account('a').balance,970);assert.equal(store.assertAccounting(),true);
+ games.crapsPlace({...base,number:6,stake:7,context:ctx('place')});const topup={...base,number:6,stake:7,context:ctx('topup')};
+ assert.equal(games.crapsPlace(topup).stake,14);assert.equal(games.crapsPlace(topup).stake,14);
+ assert.throws(()=>games.crapsPlace({...base,number:6,stake:1000,context:ctx('too-much')}),/1000/);
+ games.crapsPlace({...base,number:8,stake:20,context:ctx('place8')});assert.equal(store.account('a').balance,956);games.crapsTake({...base,number:6,context:ctx('take')});assert.equal(store.account('a').balance,970);assert.equal(store.assertAccounting(),true);
 });
 test('place bet rates round profit down and preserve held stake',t=>{
  for(const [number,dice,profit] of [[4,[2,2],12],[5,[2,3],9],[6,[3,3],8],[8,[4,4],8],[9,[4,5],9],[10,[4,6],12]]){
@@ -455,6 +457,7 @@ test('Activity shares table state, isolates private bets and checks duplicate an
  assert.throws(()=>play(games,b,old),/changed/);
  play(games,b,action(b,'bet','place_6',1000));
  assert.equal(state(games,b).balance,0);
+ assert.throws(()=>play(games,b,action(b,'bet','place_6',10)),/1000/);
  play(games,b,action(b,'take','place_6'));
  assert.equal(state(games,b).balance,1000);
  assert.equal(state(games,a).bets.length,1);

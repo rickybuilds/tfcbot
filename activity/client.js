@@ -79,7 +79,7 @@ async function act(action,pick){
     if(action==='roll'){
       lastSeenRoll=current.lastRoll?.eventId;
       showDice(current.dice);describeRoll(current.lastRoll);
-    }else el('notice').textContent=action==='take'?'Wager returned.':chip+' pts on '+names.get(pick)+'.';
+    }else el('notice').textContent=action==='take'?'Wager returned.':chip+' pts added to '+names.get(pick)+'.';
   }catch(e){el('notice').textContent=e.message;}finally{pending=false;draw();await sync();}
 }
 for(const b of document.querySelectorAll('[data-pick]'))b.onclick=()=>act('bet',b.dataset.pick);

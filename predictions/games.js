@@ -27,11 +27,11 @@ class PointGames {
   number=Number(number);this.stake(stake,this.crapsMaxStake);if(![4,5,6,8,9,10].includes(number))throw new Error('Choose a place number: 4, 5, 6, 8, 9, or 10');
   return this.store.operation(ctx,`craps-place:${guildId}:${channelId}:${userId}:${number}:${stake}`,()=>{
    this.checkPause();const round=this.crapsStatus({guildId,channelId});if(!round||round.state!=='point')throw new Error('Craps place bets require an established point');
-   const old=this.store.db.prepare('SELECT status FROM point_craps_places WHERE round_id=? AND user_id=? AND number=?').get(round.id,String(userId),number);
-   if(old?.status==='active')throw new Error('Craps place bet already exists on that number');
+   const old=this.store.db.prepare('SELECT stake,status FROM point_craps_places WHERE round_id=? AND user_id=? AND number=?').get(round.id,String(userId),number);
+   if(old?.status==='active')this.stake(old.stake+stake,this.crapsMaxStake);
    this.store.change(userId,-stake,ctx,{kind:'game_stake',entryKey:'stake',metadata:{game:'craps',roundId:round.id,number}});
-   this.store.db.prepare("INSERT INTO point_craps_places(round_id,user_id,number,stake,status,working) VALUES (?,?,?,?,'active','auto') ON CONFLICT(round_id,user_id,number) DO UPDATE SET stake=excluded.stake,status='active',working='auto'").run(round.id,String(userId),number,stake);
-   return {roundId:round.id,number,stake};
+   this.store.db.prepare("INSERT INTO point_craps_places(round_id,user_id,number,stake,status,working) VALUES (?,?,?,?,'active','auto') ON CONFLICT(round_id,user_id,number) DO UPDATE SET stake=CASE WHEN point_craps_places.status='active' THEN point_craps_places.stake+excluded.stake ELSE excluded.stake END,status='active',working=CASE WHEN point_craps_places.status='active' THEN point_craps_places.working ELSE 'auto' END").run(round.id,String(userId),number,stake);
+   return {roundId:round.id,number,stake:old?.status==='active'?old.stake+stake:stake};
   });
  }
  crapsTake({guildId,channelId,userId,number,context:ctx}){
