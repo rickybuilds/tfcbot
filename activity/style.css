@@ -44,6 +44,17 @@
 .casino-controls label{font-size:13px}
 .casino-controls input{display:block;width:112px;margin-top:4px;min-height:42px;font:inherit;color:inherit;background:#243932;border:1px solid #557160;border-radius:7px;padding:8px}
 #bj-status,#bj-error,#roulette-status{color:#f5d99a}
+#bj-turn-bar{margin-bottom:12px}
+.bj-turn-status{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
+#bj-status,#bj-clock,#bj-error{margin:0}
+#bj-clock{font-variant-numeric:tabular-nums}
+#bj-error:empty,#bj-clock:empty{display:none}
+#bj-turn-bar .casino-controls{margin:0}
+#bj-turn-bar .casino-controls:has(> :not([hidden])){margin-top:8px}
+#bj-turn-bar.is-turn{position:sticky;top:calc(var(--casino-safe-top) + 4px);z-index:2;padding:10px 12px;border:1px solid #d6ad63;border-radius:9px;background:#26382a;box-shadow:0 4px 12px #0a1710a0}
+#bj-turn-bar.is-turn #bj-status{font-size:20px;font-weight:700;color:#ffe09b}
+#bj-turn-actions{display:flex;flex-wrap:wrap;gap:6px}
+#bj-turn-bar #bj-error:not(:empty){margin-top:8px}
 #roulette-wheel{position:relative;width:min(100%,286px);aspect-ratio:1;margin:0 auto 16px}
 #wheel-rotor,#wheel-orbit{position:absolute;inset:0;width:100%;height:100%}
 #wheel-rotor{border-radius:50%;box-shadow:0 8px 14px #051e17a6}

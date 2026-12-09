@@ -47,6 +47,9 @@ export function casinoGames(api, balance) {
     const joining = round?.state === 'joining';
     const playing = round?.state === 'playing';
     const finished = ['settled','cancelled'].includes(round?.state);
+    const yourTurn = playing && !!round.turn;
+    el('bj-turn-bar').classList.toggle('is-turn',yourTurn);
+    el('bj-turn-actions').hidden = !yourTurn;
     el('bj-open').hidden = !!round && !finished;
     el('bj-open').textContent = 'Open table';
     el('bj-deal').hidden = !round?.canDeal;
@@ -54,7 +57,6 @@ export function casinoGames(api, balance) {
     el('bj-wager-label').firstChild.textContent = round?.turn?.split ? 'Split wager ' : 'Wager ';
     for (const move of moves) {
       const button = el('bj-' + move);
-      button.hidden = !round?.turn;
       button.disabled = blackjackPending || (['double','split'].includes(move) && !round?.turn?.[move]);
     }
     for (const id of ['bj-open','bj-deal','bj-wager']) el(id).disabled = blackjackPending;
@@ -88,7 +90,7 @@ export function casinoGames(api, balance) {
     el('bj-status').textContent = joining ? (round.seats.length
       ? round.seats.length + '/5 seated. Deals when all seats fill or the timer ends.'
       : '0/5 seated. The table closes if no one takes a seat.')
-      : playing ? (round.turn ? 'Your turn.' : 'Seat ' + round.currentSeat + ' to act.')
+      : playing ? (yourTurn ? 'Your turn' : 'Waiting for Seat ' + round.currentSeat)
       : round?.state === 'settled' ? 'Round complete.'
       : round?.state === 'cancelled' ? 'Table closed. Open a table to play again.' : 'Open a table to seat up to five players.';
   }

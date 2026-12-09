@@ -33,18 +33,24 @@
 <section class="wagers"><h2>Your wagers</h2><ul id="bets"></ul><button id="craps-cancel" hidden>Cancel round and refund wagers</button></section></div>
 <section id="blackjack" class="casino-game" aria-labelledby="bj-title" hidden>
   <h2 id="bj-title">Blackjack</h2>
+  <div id="bj-turn-bar">
+    <div class="bj-turn-status">
+      <p id="bj-status" role="status">Loading table…</p>
+      <small id="bj-clock"></small>
+    </div>
+    <div class="casino-controls">
+      <label id="bj-wager-label" hidden>Wager <input id="bj-wager" type="number" inputmode="numeric" min="1" max="500" step="1" value="10"></label>
+      <button id="bj-open" hidden>Open table</button><button id="bj-deal" hidden>Deal now</button>
+      <div id="bj-turn-actions" role="group" aria-label="Your blackjack turn" hidden>
+        <button id="bj-hit">Hit</button><button id="bj-stand">Stand</button><button id="bj-double">Double</button><button id="bj-split">Split</button>
+      </div>
+    </div>
+    <p id="bj-error" role="status"></p>
+  </div>
   <div class="felt bj-felt">
     <div class="bj-dealer"><h3>Dealer</h3><div id="bj-dealer"></div></div>
     <ol id="bj-seats" aria-label="Five blackjack seats"></ol>
   </div>
-  <p id="bj-status" role="status"></p>
-  <small id="bj-clock"></small>
-  <div class="casino-controls">
-    <label id="bj-wager-label">Wager <input id="bj-wager" type="number" inputmode="numeric" min="1" max="500" step="1" value="10"></label>
-    <button id="bj-open">Open table</button><button id="bj-deal">Deal now</button>
-    <button id="bj-hit">Hit</button><button id="bj-stand">Stand</button><button id="bj-double">Double</button><button id="bj-split">Split</button>
-  </div>
-  <p id="bj-error" role="status"></p>
 </section>
 <section id="roulette" class="casino-game" aria-labelledby="roulette-title" hidden>
   <h2 id="roulette-title">Roulette</h2>
