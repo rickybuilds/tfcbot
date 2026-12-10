@@ -26,7 +26,7 @@
 #presence-list li{margin:0;padding:5px 2px;font-size:14px}
 #presence-list strong{min-width:0;overflow-wrap:anywhere}
 #presence-list span{color:#bbcac0;text-align:right}
-#casino-games button[aria-pressed=true],.casino-controls > button:not(:disabled):first-of-type{background:#f3cc79;color:#182b20;border-color:#b08134}
+#casino-games button[aria-pressed=true],.casino-controls > button:not(:disabled):first-of-type:not([data-pick-baccarat], [data-pick-coinflip]){background:#f3cc79;color:#182b20;border-color:#b08134}
 .casino-game h2{margin-bottom:14px;font-size:clamp(28px,5vw,40px)}
 .casino-game h3{margin:0 0 8px;font:normal 20px Georgia,serif}
 .bj-dealer{text-align:center;padding:8px 0 20px}
@@ -157,3 +157,7 @@ body{padding:var(--casino-safe-top) var(--casino-safe-right) var(--casino-safe-b
 #casino-history-status:empty { display: none; }
 #casino-history-list { padding: 0; margin-bottom: 0; }
 #casino-history-list li { flex-wrap: wrap; border-bottom: 1px solid #42544b; padding: 8px 0; }
+:is([data-pick-baccarat], [data-pick-coinflip]) { min-width: 72px; }
+:is([data-pick-baccarat], [data-pick-coinflip])::after { content: attr(data-wager); display: block; min-height: 1.2em; font-size: 0.85em; }
+:is([data-pick-baccarat], [data-pick-coinflip])[aria-pressed="true"] { background: #f3cc79; color: #182b20; border-color: #b08134; }
+:is([data-pick-baccarat], [data-pick-coinflip])[aria-pressed="true"]::after { color: inherit; font-weight: 700; }
