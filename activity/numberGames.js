@@ -61,7 +61,8 @@ export function setupNumberGames(api, balance) {
   }
 
   function place(key) {
-    if (spinning || !wager.checkValidity()) return;
+    if (spinning) return;
+    if (!wager.checkValidity()) { status.textContent='Select a chip first.'; return; }
     const value = wager.valueAsNumber;
     if (total()+value>limit) {
       status.textContent='You can bet up to '+pointText(limit)+' total per spin.';
@@ -233,7 +234,6 @@ export function setupNumberGames(api, balance) {
     if(Number.isSafeInteger(maxStake)&&maxStake>0)limit=maxStake;
     for(const input of [wager,kenoWager]){
       input.max=String(limit);
-      input.value=String(Math.min(input.valueAsNumber,limit));
     }
     drawChips();
   };

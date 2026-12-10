@@ -26,7 +26,7 @@
 #presence-list li{margin:0;padding:5px 2px;font-size:14px}
 #presence-list strong{min-width:0;overflow-wrap:anywhere}
 #presence-list span{color:#bbcac0;text-align:right}
-#casino-games button[aria-pressed=true],.casino-controls button:not(:disabled):first-of-type{background:#f3cc79;color:#182b20;border-color:#b08134}
+#casino-games button[aria-pressed=true],.casino-controls > button:not(:disabled):first-of-type{background:#f3cc79;color:#182b20;border-color:#b08134}
 .casino-game h2{margin-bottom:14px;font-size:clamp(28px,5vw,40px)}
 .casino-game h3{margin:0 0 8px;font:normal 20px Georgia,serif}
 .bj-dealer{text-align:center;padding:8px 0 20px}
@@ -144,3 +144,10 @@ body{padding:var(--casino-safe-top) var(--casino-safe-right) var(--casino-safe-b
 .casino-chip-tray .casino-chip { width: 48px; height: 48px; border: 3px dashed #a4bdab; border-radius: 50%; padding: 0; font-size: 13px; font-weight: bold; }
 .casino-chip-tray .casino-chip[aria-pressed="true"] { background: #f3cc79; color: #182b20; border-color: #916429; }
 [data-wager]::after { content: attr(data-wager); display: block; color: #f3cc79; font-size: 0.85em; }
+
+.bj-felt #bj-wager-label { text-align: center; margin-block: 16px; }
+.bj-felt .casino-chip-tray { justify-content: center; }
+.bj-felt .casino-chip-tray button { min-height: 0; font: inherit; text-transform: none; }
+.bj-felt .casino-chip-tray .casino-chip { border-radius: 50%; font-size: 13px; }
+.bj-felt #bj-bet-spot { width: 110px; height: 110px; border: 2px dashed #f7edbf; border-radius: 50%; font: bold 14px "Segoe UI", sans-serif; }
+.bj-felt #bj-bet-spot[data-wager]::after { width: fit-content; margin: 5px auto 0; padding: 4px 8px; border: 2px dashed #916429; border-radius: 20px; background: #f3cc79; color: #182b20; }

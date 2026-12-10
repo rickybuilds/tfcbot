@@ -39,7 +39,6 @@
       <small id="bj-clock"></small>
     </div>
     <div class="casino-controls">
-      <div id="bj-wager-label" hidden>Wager <input id="bj-wager" type="number" inputmode="numeric" min="1" max="500" step="1" value="10"></div>
       <button id="bj-open" hidden>Open table</button><button id="bj-deal" hidden>Deal now</button>
       <div id="bj-turn-actions" role="group" aria-label="Your blackjack turn" hidden>
         <button id="bj-hit">Hit</button><button id="bj-stand">Stand</button><button id="bj-double">Double</button><button id="bj-split">Split</button>
@@ -48,6 +47,7 @@
     <p id="bj-error" role="status"></p>
   </div>
   <div class="felt bj-felt">
+      <div id="bj-wager-label" hidden>Wager <input id="bj-wager" type="number" inputmode="numeric" min="1" max="500" step="1" value="10"><button id="bj-bet-spot" type="button">Betting circle</button></div>
     <div class="bj-dealer"><h3>Dealer</h3><div id="bj-dealer"></div></div>
     <ol id="bj-seats" aria-label="Five blackjack seats"></ol>
   </div>

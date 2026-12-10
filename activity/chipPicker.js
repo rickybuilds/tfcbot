@@ -5,7 +5,7 @@ export function chipPicker(input, { targets = [], denominationOnly = false } = {
   tray.className = 'casino-chip-tray';
   input.before(tray);
   input.hidden = true;
-  let selected = 10;
+  let selected;
   let placed = [];
   let active;
   const readTotal = () => placed.reduce((sum, chip) => sum + chip, 0);
@@ -22,7 +22,7 @@ export function chipPicker(input, { targets = [], denominationOnly = false } = {
     return button;
   });
   function add(target) {
-    if (input.disabled) return;
+    if (input.disabled || selected === undefined) return;
     const existing = target === active ? readTotal() : 0;
     if (existing + selected > limit()) return;
     if (target !== active) placed = [];
@@ -54,15 +54,15 @@ export function chipPicker(input, { targets = [], denominationOnly = false } = {
   }
   if (!denominationOnly) tray.append(total);
   function render() {
-    if (selected > limit()) selected = denominations.find(value => value <= limit()) ?? 10;
+    if (selected > limit()) selected = undefined;
     const amount = readTotal();
-    input.value = denominationOnly ? selected : amount;
+    input.value = denominationOnly ? (selected ?? "") : amount;
     buttons.forEach((button, index) => {
       button.disabled = input.disabled || denominations[index] > limit();
       button.setAttribute('aria-pressed', denominations[index] === selected);
     });
     if (undo) undo.disabled = input.disabled || amount === 0;
-    if (spot) spot.disabled = input.disabled || amount + selected > limit();
+    if (spot) spot.disabled = input.disabled || selected === undefined || amount + selected > limit();
     total.textContent = amount.toLocaleString() + ' pts';
     for (const target of targets) {
       target.setAttribute('aria-pressed', target === active && amount > 0);

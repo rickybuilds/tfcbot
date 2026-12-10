@@ -108,11 +108,11 @@ export function casinoGames(api, balance) {
     } finally { polling = false; }
   }
 
-  chipPicker(el('bj-wager'));
+  chipPicker(el('bj-wager'), {targets:[el('bj-bet-spot')]});
 
   async function blackjackAction(action, fields = {}) {
     if ((action === 'join' || action === 'split') && !el('bj-wager').checkValidity()) {
-      el('bj-status').textContent = 'Place a chip first.';
+      el('bj-status').textContent = 'Select a chip and place it on the betting circle.';
       return;
     }
     if (blackjackPending) return;

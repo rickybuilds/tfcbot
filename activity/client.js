@@ -4,7 +4,7 @@ import {setupSideGames} from './sideGames';
 const el=id=>document.getElementById(id);
 const roomNotice=el('room-notice');
 const nums=[4,5,6,8,9,10];
-let chip=10, session, current, pending=false, polling=false, generation=0;
+let chip, session, current, pending=false, polling=false, generation=0;
 let lastSeenRoll, rolling=false, tableId;
 let activeGame='craps';
 const pipPositions=[[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
@@ -156,7 +156,9 @@ async function sync(){
   }}finally{polling=false;}
 }
 async function act(action,pick,fields={}){
-  if(!current||pending||(action==='bet'&&!el('craps-chip').reportValidity()))return;pending=true;generation++;draw();
+  if(!current||pending)return;
+  if(action==='bet' && chip===undefined){el('notice').textContent='Select a chip first.';return;}
+  pending=true;generation++;draw();
   const animation=action==='roll'?animateDice():null;
   try{
     current=await api('play',{tableId,action,pick,stake:chip,id:crypto.randomUUID(),revision:current.revision,...fields});
