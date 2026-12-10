@@ -230,11 +230,10 @@ export function setupNumberGames(api, balance) {
     finally{drawing=false;drawKeno();}
   };
   pickStatus();showPaytable();drawKeno();
-  return maxStake=>{
-    if(Number.isSafeInteger(maxStake)&&maxStake>0)limit=maxStake;
-    for(const input of [wager,kenoWager]){
-      input.max=String(limit);
-    }
+  return (maxStake,rouletteMaxStake=maxStake)=>{
+    if(Number.isSafeInteger(rouletteMaxStake)&&rouletteMaxStake>0)limit=rouletteMaxStake;
+    wager.max=String(limit);
+    if(Number.isSafeInteger(maxStake)&&maxStake>0)kenoWager.max=String(maxStake);
     drawChips();
   };
 }

@@ -106,7 +106,7 @@ function start(games, onBlackjackChange = () => {}) {
       if (req.method === 'GET' && assets.has(url)) {
         const asset = assets.get(url); res.writeHead(200, {'Content-Type':asset.type}); return res.end(asset.data);
       }
-      if (req.method === 'GET' && url === '/config') return json(200, {clientId, maxStake:games.maxStake});
+      if (req.method === 'GET' && url === '/config') return json(200, {clientId, maxStake:games.maxStake, rouletteMaxStake:games.rouletteMaxStake});
       if (url === '/session' && req.method === 'POST') {
         const {code} = await readBody(req);
         if (typeof code !== 'string' || !code.length || code.length > 512) return json(400, {error:'Invalid authorization code.'});

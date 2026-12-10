@@ -5,7 +5,7 @@ const kenoRules=require('./kenoRules');
 class PointGames {
  constructor(store,{randomInt=crypto.randomInt,maxStake=100}={}){
   if(!Number.isSafeInteger(maxStake)||maxStake<1)throw new Error("Invalid games configuration");
-  this.store=store;this.randomInt=randomInt;this.maxStake=maxStake;this.crapsMaxStake=1000;
+  this.store=store;this.randomInt=randomInt;this.maxStake=maxStake;this.crapsMaxStake=1000;this.rouletteMaxStake=500;
   store.db.exec(`CREATE TABLE IF NOT EXISTS point_game_duels (id TEXT PRIMARY KEY,guild_id TEXT NOT NULL,challenger TEXT NOT NULL,opponent TEXT NOT NULL,stake INTEGER NOT NULL,expires_at INTEGER NOT NULL,status TEXT NOT NULL);`);
  }
  stake(n,limit=this.maxStake){if(!Number.isSafeInteger(n)||n<1||n>limit)throw new Error(`Stake must be a whole number from 1 to ${limit}`);}
@@ -157,7 +157,7 @@ class PointGames {
   if(diff<0)this.store.entry(ctx,{kind:"house_collection",amount:-diff,entryKey:"house",metadata:{game}});
  }
  roulette({guildId,userId,pick,stake,context:ctx}){
-  pick=String(pick).toLowerCase();this.stake(stake);
+  pick=String(pick).toLowerCase();this.stake(stake,this.rouletteMaxStake);
   const numberPick=/^(?:0|[1-9]|[12][0-9]|3[0-6])$/.test(pick);
   if(!numberPick&&!['red','black','odd','even','low','high'].includes(pick))throw new Error("Choose red, black, odd, even, low, high, or a number from 0 to 36");
   return this.store.operation(ctx,`roulette:${guildId}:${userId}:${pick}:${stake}`,()=>{
@@ -173,11 +173,11 @@ class PointGames {
   const seen=new Set();
   const wagers=bets.map(bet=>{
    if(!rouletteRules.bets.has(bet?.pick)||seen.has(bet.pick))throw Error('Choose valid, distinct roulette bets');
-   seen.add(bet.pick);this.stake(bet.stake);
+   seen.add(bet.pick);this.stake(bet.stake,this.rouletteMaxStake);
    return {pick:bet.pick,stake:bet.stake};
   }).sort((a,b)=>a.pick.localeCompare(b.pick));
   const stake=wagers.reduce((sum,bet)=>sum+bet.stake,0);
-  this.stake(stake);
+  this.stake(stake,this.rouletteMaxStake);
   return this.store.operation(ctx,JSON.stringify(['roulette-spin',guildId,userId,wagers]),()=>{
    this.checkPause();
    const number=this.randomInt(37),color=rouletteRules.color(number);

@@ -75,10 +75,13 @@ test('roulette settles split and outside bets on one spin, atomically and once',
  assert.equal(result.returned,116);assert.equal(result.stake,22);
  assert.equal(store.account('a').balance,1094);
  assert.deepEqual(games.rouletteSpin({...args,bets:[...args.bets].reverse()}),result);
- for(const bets of [[{pick:'3:4',stake:5}],[{pick:'red',stake:51},{pick:'black',stake:50}],[{pick:'red',stake:5},{pick:'red',stake:5}]]){
+ for(const bets of [[{pick:'3:4',stake:5}],[{pick:'red',stake:251},{pick:'black',stake:250}],[{pick:'red',stake:5},{pick:'red',stake:5}]]){
   assert.throws(()=>games.rouletteSpin({...args,bets,context:ctx('invalid-felt')}),/Choose|Stake/);
  }
  assert.equal(spins,1);assert.equal(store.assertAccounting(),true);
+ const maxSpin=games.rouletteSpin({...args,context:ctx('max-felt'),bets:[{pick:'1',stake:250},{pick:'2',stake:250}]});
+ assert.equal(maxSpin.stake,500);
+ assert.equal(store.assertAccounting(),true);
 });
 test('keno draws 20 unique numbers and pays verified matches once',t=>{
  const {store,games}=setup(t,()=>0);

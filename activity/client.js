@@ -228,8 +228,8 @@ async function selectGame(game){
 }
 for(const button of gameButtons)button.onclick=()=>void selectGame(button.dataset.game);
 async function connect(){
-  const {clientId,maxStake}=await startupStep('load the casino settings',()=>api('config'));
-  otherGames.setLimit(maxStake);
+  const {clientId,maxStake,rouletteMaxStake}=await startupStep('load the casino settings',()=>api('config'));
+  otherGames.setLimit(maxStake,rouletteMaxStake);
   sideGames.setLimit(maxStake);
   const sdk=await startupStep('connect to Discord',async()=>{
     const client=new DiscordSDK(clientId);
