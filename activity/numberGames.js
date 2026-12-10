@@ -146,7 +146,7 @@ export function setupNumberGames(api, balance) {
     finally{spinning=false;drawChips();}
   };
 
-  chipPicker(el('keno-wager'));
+  chipPicker(el('keno-wager'),{denominationOnly:true});
   const kenoWager=el('keno-wager'), kenoDraw=el('keno-draw'), kenoClear=el('keno-clear'), kenoStatus=el('keno-status');
   const spots=el('keno-spots'), quick=el('keno-quick');
   for(const count of Object.keys(keno.returns))spots.add(new Option(count,count,false,count==='5'));
@@ -216,7 +216,8 @@ export function setupNumberGames(api, balance) {
     pickStatus();drawKeno();
   };
   kenoDraw.onclick=async()=>{
-    if(drawing||picks.size!==count()||!kenoWager.checkValidity())return;
+    if(drawing||picks.size!==count())return;
+    if(!kenoWager.checkValidity()){kenoStatus.textContent='Select a wager chip to draw.';return;}
     drawing=true;drawKeno();kenoStatus.textContent='Drawing…';
     const stake=kenoWager.valueAsNumber;
     if(!drawId||stake!==drawStake){drawId=crypto.randomUUID();drawStake=stake;}
