@@ -58,7 +58,8 @@ export function chipPicker(input, { targets = [], denominationOnly = false } = {
     const amount = readTotal();
     input.value = denominationOnly ? (selected ?? "") : amount;
     buttons.forEach((button, index) => {
-      button.disabled = input.disabled || denominations[index] > limit();
+      button.hidden = denominations[index] > limit();
+      button.disabled = input.disabled;
       button.setAttribute('aria-pressed', denominations[index] === selected);
     });
     if (undo) undo.disabled = input.disabled || amount === 0;
