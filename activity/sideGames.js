@@ -30,10 +30,11 @@ export function setupSideGames(api,balance){
     const play=document.createElement('button');
     play.type='button';
     play.textContent=game==='coinflip'?'Flip':'Deal';
-    picks.at(-1).after(play);
+    play.className='casino-submit';
+    picks.at(-1).parentElement.after(play);
     play.onclick=async()=>{
       const button=picker.target;
-      if(!button)return;
+      if(!button||!stake.checkValidity()){status.textContent='Place a chip on a betting spot first.';return;}
       if(playing||!stake.checkValidity())return;
       const pick=button.getAttribute('data-pick-'+game), amount=stake.valueAsNumber;
       if(request?.pick!==pick||request?.stake!==amount)request={id:crypto.randomUUID(),pick,stake:amount};

@@ -217,3 +217,19 @@ test('give remains available outside the casino channel',async t=>{
  const msg={id:'803',guild:{id:'g'},author:{id:'1'},channel:{id:'elsewhere',send:async p=>outputs.push(p)},mentions:{users:{first:()=>({id:'2',bot:false})}}};
  await registry.get('give')(msg,['<@2>','10']);assert.equal(outputs.length,1);assert.equal(store.account('1').balance,990);assert.equal(store.account('2').balance,1010);
 });
+test('casino history returns the latest 20 completed results across players',t=>{
+ const {recentGames}=require('../activity/history');
+ const {store,games}=setup(t);
+ store.setMetadata('casino:player-name:a','Alex');
+ for(let i=0;i<21;i++){
+  const userId=i===19?'b':'a';
+  games.coinflip({userId,pick:i===19?'tails':'heads',stake:10,context:ctx('history-'+i,1000+i,userId)});
+ }
+ const rows=recentGames(store,'coinflip');
+ assert.equal(rows.length,20);
+ assert.deepEqual(rows[0],{outcome:'Heads',players:[{name:'Alex',net:10}]});
+ assert.deepEqual(rows[1],{outcome:'Heads',players:[{name:'Unknown player',net:-10}]});
+ for(const game of ['roulette','keno','baccarat','duel','blackjack','craps']){
+  assert.deepEqual(recentGames(store,game),[]);
+ }
+});

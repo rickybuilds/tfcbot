@@ -151,3 +151,9 @@ body{padding:var(--casino-safe-top) var(--casino-safe-right) var(--casino-safe-b
 .bj-felt .casino-chip-tray .casino-chip { border-radius: 50%; font-size: 13px; }
 .bj-felt #bj-bet-spot { width: 110px; height: 110px; border: 2px dashed #f7edbf; border-radius: 50%; font: bold 14px "Segoe UI", sans-serif; }
 .bj-felt #bj-bet-spot[data-wager]::after { width: fit-content; margin: 5px auto 0; padding: 4px 8px; border: 2px dashed #916429; border-radius: 20px; background: #f3cc79; color: #182b20; }
+.casino-game .casino-submit { min-width: 112px; min-height: 44px; padding-inline: 24px; background: #f3cc79; color: #182b20; border-color: #b08134; font-weight: 700; }
+.casino-game .casino-submit:enabled:hover { background: #ffe0a0; }
+#casino-history { margin-top: 24px; }
+#casino-history-status:empty { display: none; }
+#casino-history-list { padding: 0; margin-bottom: 0; }
+#casino-history-list li { flex-wrap: wrap; border-bottom: 1px solid #42544b; padding: 8px 0; }

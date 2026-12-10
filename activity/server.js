@@ -9,6 +9,7 @@ const {createRoom} = require('./room');
 const {createPresence} = require('./presence');
 const blackjack = require('./blackjack');
 const duels = require('./duels');
+const {recentGames} = require('./history');
 const wagers = new Map([['/roulette','roulette'],['/keno','keno'],['/baccarat','baccarat'],['/coinflip','coinflip']]);
 const SESSION_MS = 2 * 60 * 60 * 1000;
 
@@ -134,10 +135,13 @@ function start(games, onBlackjackChange = () => {}) {
           sessions.set(grant.session, {table:grant.table, until:grant.until});
         }
         sessions.get(grant.session).name = global_name || username || 'Player';
+        games.store.setMetadata('casino:player-name:' + id, sessions.get(grant.session).name);
         return json(200, {session:grant.session, access_token, game:grant.game});
       }
       const session = sessions.get((req.headers.authorization || '').replace(/^Bearer /, ''));
       if (!session || session.until <= Date.now()) return json(401, {error:'Launch the Activity from a casino command to sign in again.'});
+      const history = /^\/history\/([a-z]+)$/.exec(url);
+      if (history && req.method === 'GET') return json(200, {games:recentGames(games.store,history[1])});
       if (url === '/presence' && req.method === 'POST') {
         const body = await readBody(req);
         const now=Date.now();

@@ -211,10 +211,44 @@ async function syncPresence(){
     el('presence').hidden=true;
   }finally{checkingPresence=false;}
 }
+let historyRequest = 0;
+async function refreshHistory() {
+  const panel = el('casino-history');
+  if (panel.hidden || !panel.open) return;
+  const game = activeGame, request = ++historyRequest;
+  const status = el('casino-history-status');
+  try {
+    const {games} = await api('history/' + game);
+    if (request !== historyRequest || activeGame !== game) return;
+    const rows = games.map(({outcome,players}) => {
+      const row = document.createElement('li');
+      const title = document.createElement('strong');
+      title.textContent = outcome;
+      const summary = document.createElement('span');
+      summary.textContent = players.map(({name,net}) =>
+        name + ' · ' + (net > 0 ? '+' : '') + net.toLocaleString() + ' pts'
+      ).join(' / ');
+      row.append(title,summary);
+      return row;
+    });
+    el('casino-history-list').replaceChildren(...rows);
+    status.textContent = games.length ? '' : 'No completed games yet.';
+  } catch {
+    if (request === historyRequest && activeGame === game) status.textContent = 'Could not load recent games.';
+  }
+}
+el('casino-history').ontoggle = () => void refreshHistory();
+
 async function selectGame(game){
   if(!gameButtons.some(button=>button.dataset.game===game))game='casino';
   if(activeGame==='craps'&&pending)return;
+  if (activeGame !== game) {
+    el('casino-history-list').replaceChildren();
+    el('casino-history-status').textContent = '';
+  }
   activeGame=game;
+  el('casino-history').hidden = game === 'casino';
+  void refreshHistory();
   generation++;
   el('room').hidden=game!=='craps'||!!tableId;
   el('table').hidden=game!=='craps'||!tableId;
@@ -246,6 +280,7 @@ async function connect(){
   el('casino-games').hidden=false;
   await selectGame(auth.game || 'craps');
   setInterval(syncPresence,5000);
+  setInterval(refreshHistory,5000);
   setInterval(()=>activeGame==='blackjack'?otherGames.pollBlackjack():activeGame==='duel'?sideGames.poll():sync(),2000);
 }
 async function startupStep(step, run){
