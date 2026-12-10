@@ -60,7 +60,7 @@ export function casinoGames(api, balance) {
       const button = el('bj-' + move);
       button.disabled = blackjackPending || (['double','split'].includes(move) && !round?.turn?.[move]);
     }
-    for (const id of ['bj-open','bj-deal','bj-wager']) el(id).disabled = blackjackPending;
+    for (const id of ['bj-open','bj-deal','bj-wager','bj-bet-spot']) el(id).disabled = blackjackPending;
     const dealer = el('bj-dealer');
     dealer.replaceChildren();
     if (round?.dealer.length) {
