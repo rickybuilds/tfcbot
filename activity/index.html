@@ -27,7 +27,7 @@
 <div class="lanes"><button data-pick="dontcome">Don’t Come</button><button class="come" data-pick="come">Come</button></div>
 <button class="field" data-pick="field"><span>② · 3 · 4 · 9 · 10 · 11 · ⑫</span>Field</button>
 <button class="dont" data-pick="dont">Don’t Pass Bar</button><button class="pass" data-pick="pass">Pass Line</button></section>
-<section class="tools"><div><small>Choose your chip</small><div id="chips"></div><label>Custom chip <input id="craps-chip" type="number" inputmode="numeric" min="1" max="1000" step="1" value="10"></label></div><button id="roll" disabled>Roll dice</button></section>
+<section class="tools"><div><small>Choose your chip</small><div id="chips"></div><label hidden>Custom chip <input id="craps-chip" type="number" inputmode="numeric" min="1" max="1000" step="1" value="10"></label></div><button id="roll" disabled>Roll dice</button></section>
 <p id="notice" role="status">Opening your table…</p>
 <details><summary>Odds & proposition bets</summary><div class="advanced"><select id="extras" aria-label="Additional wager"></select><button id="extraBet">Place bet</button></div></details>
 <section class="wagers"><h2>Your wagers</h2><ul id="bets"></ul><button id="craps-cancel" hidden>Cancel round and refund wagers</button></section></div>
@@ -39,7 +39,7 @@
       <small id="bj-clock"></small>
     </div>
     <div class="casino-controls">
-      <label id="bj-wager-label" hidden>Wager <input id="bj-wager" type="number" inputmode="numeric" min="1" max="500" step="1" value="10"></label>
+      <div id="bj-wager-label" hidden>Wager <input id="bj-wager" type="number" inputmode="numeric" min="1" max="500" step="1" value="10"></div>
       <button id="bj-open" hidden>Open table</button><button id="bj-deal" hidden>Deal now</button>
       <div id="bj-turn-actions" role="group" aria-label="Your blackjack turn" hidden>
         <button id="bj-hit">Hit</button><button id="bj-stand">Stand</button><button id="bj-double">Double</button><button id="bj-split">Split</button>
@@ -55,7 +55,7 @@
 <section id="roulette" class="casino-game" aria-labelledby="roulette-title" hidden>
   <h2 id="roulette-title">Roulette</h2>
   <div class="casino-controls">
-    <label>Chip value <input id="roulette-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></label>
+    <div>Chip value <input id="roulette-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></div>
     <label>Bet picker <select id="roulette-combo"></select></label>
     <button id="roulette-add" disabled>Add chip</button>
     <button id="roulette-clear" disabled>Clear bets</button>
@@ -87,7 +87,7 @@
     <button id="keno-quick">Quick pick</button>
   </div>
   <div class="casino-controls">
-    <label>Wager <input id="keno-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></label>
+    <div>Wager <input id="keno-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></div>
     <button id="keno-clear" disabled>Clear picks</button>
     <button id="keno-draw" disabled>Draw numbers</button>
   </div>
@@ -112,7 +112,7 @@
     <strong id="coinflip-face">Pick a side</strong>
   </div>
   <div class="casino-controls">
-    <label>Wager <input id="coinflip-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></label>
+    <div>Wager <input id="coinflip-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></div>
     <button data-pick-coinflip="heads">Heads</button><button data-pick-coinflip="tails">Tails</button>
   </div>
   <p id="coinflip-status" role="status"></p>
@@ -124,7 +124,7 @@
     <section><h3>Banker</h3><div id="baccarat-banker" class="cards"></div><small id="baccarat-banker-total"></small></section>
   </div>
   <div class="casino-controls">
-    <label>Wager <input id="baccarat-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></label>
+    <div>Wager <input id="baccarat-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></div>
     <button data-pick-baccarat="player">Player</button><button data-pick-baccarat="banker">Banker</button><button data-pick-baccarat="tie">Tie</button>
   </div>
   <p id="baccarat-status" role="status"></p>
@@ -133,7 +133,7 @@
   <h2 id="duel-title">Duels</h2>
   <div class="casino-controls">
     <label>Opponent <select id="duel-opponent"><option value="">Choose a player</option></select></label>
-    <label>Wager <input id="duel-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></label>
+    <div>Wager <input id="duel-wager" type="number" inputmode="numeric" min="1" step="1" value="10" required></div>
     <button id="duel-challenge" disabled>Send challenge</button>
   </div>
   <p id="duel-status" role="status">Challenge another player in this Casino.</p>

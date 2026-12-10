@@ -1,4 +1,5 @@
 const el = id => document.getElementById(id);
+import {chipPicker} from './chipPicker';
 import {setupNumberGames} from './numberGames';
 const ranks = {1:'A', 11:'J', 12:'Q', 13:'K'};
 
@@ -107,7 +108,13 @@ export function casinoGames(api, balance) {
     } finally { polling = false; }
   }
 
+  chipPicker(el('bj-wager'));
+
   async function blackjackAction(action, fields = {}) {
+    if ((action === 'join' || action === 'split') && !el('bj-wager').checkValidity()) {
+      el('bj-status').textContent = 'Place a chip first.';
+      return;
+    }
     if (blackjackPending) return;
     const turn = round?.turn;
     blackjackPending = true;

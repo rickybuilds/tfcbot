@@ -1,3 +1,4 @@
+import {chipPicker} from './chipPicker';
 import roulette from '../predictions/rouletteRules';
 import keno from '../predictions/kenoRules';
 import {setupWheel} from './casinoMotion';
@@ -15,12 +16,23 @@ function button(label, action) {
 export function setupNumberGames(api, balance) {
   let limit = 100;
   const wager = el('roulette-wager'), spin = el('roulette-spin');
+  chipPicker(wager,{denominationOnly:true});
   const combo = el('roulette-combo'), add = el('roulette-add'), clear = el('roulette-clear'), repeat = el('roulette-repeat');
   const board = el('roulette-grid'), ball = el('roulette-ball'), status = el('roulette-status');
   const landWheel=setupWheel(el('wheel-rotor'),el('wheel-orbit'),el('wheel-ball'));
   const list = el('roulette-bets'), chips = new Map(), targets = new Map();
   let spinning = false, spinId, lastBets;
-  const total = () => [...chips.values()].reduce((sum, stake) => sum+stake,0);
+  const sumStack = stack => stack?.reduce((sum, chip) => sum + chip, 0) || 0;
+  const total = () => [...chips.values()].reduce((sum, stack) => sum + sumStack(stack), 0);
+
+  function removeChip(key) {
+    if (spinning || !chips.has(key)) return;
+    const stack = chips.get(key);
+    stack.pop();
+    if (!stack.length) chips.delete(key);
+    spinId = undefined;
+    drawChips();
+  }
 
   function drawChips() {
     el('roulette-total').textContent = pointText(total()) + ' / ' + pointText(limit);
@@ -30,34 +42,32 @@ export function setupNumberGames(api, balance) {
     add.disabled = spinning || !combo.value;
     wager.disabled = combo.disabled = spinning;
     for (const [key,target] of targets) {
-      const stake = chips.get(key);
+      const stake = sumStack(chips.get(key));
       target.disabled = spinning;
       target.classList.toggle('has-chip',!!stake);
       if (stake) target.dataset.chip = String(stake);
       else delete target.dataset.chip;
     }
     list.replaceChildren();
-    for (const [key,stake] of chips) {
+    for (const [key,stack] of chips) {
       const name = roulette.bets.get(key).label;
       const row = document.createElement('li');
-      const remove = button('Remove',()=>{
-        chips.delete(key);spinId=undefined;drawChips();
-      });
+      const remove = button('Remove chip',()=>removeChip(key));
       remove.disabled = spinning;
-      remove.setAttribute('aria-label','Remove '+name+' bet');
-      row.append(name+' · '+pointText(stake),remove);
+      remove.setAttribute('aria-label','Remove chip from '+name);
+      row.append(name+' · '+pointText(sumStack(stack)),remove);
       list.append(row);
     }
   }
 
   function place(key) {
-    if (spinning || !wager.reportValidity()) return;
+    if (spinning || !wager.checkValidity()) return;
     const value = wager.valueAsNumber;
     if (total()+value>limit) {
       status.textContent='You can bet up to '+pointText(limit)+' total per spin.';
       return;
     }
-    chips.set(key,(chips.get(key)||0)+value);
+    chips.set(key,[...(chips.get(key)||[]),value]);
     spinId=undefined;
     status.textContent='Added '+pointText(value)+' to '+roulette.bets.get(key).label+'.';
     drawChips();
@@ -69,6 +79,10 @@ export function setupNumberGames(api, balance) {
     const target = button(label,()=>place(bet.key));
     if (className) target.className=className;
     target.setAttribute('aria-label',bet.group==='Number'?'Bet on '+label:bet.label);
+    target.oncontextmenu=event=>{
+      event.preventDefault();
+      removeChip(bet.key);
+    };
     targets.set(bet.key,target);
     group.append(target);
     return target;
@@ -107,7 +121,7 @@ export function setupNumberGames(api, balance) {
   clear.onclick=()=>{chips.clear();spinId=undefined;drawChips();status.textContent='Bets cleared.';};
   repeat.onclick=()=>{
     if(spinning||chips.size||!lastBets)return;
-    for(const {pick,stake} of lastBets)chips.set(pick,stake);
+    for(const [pick,stack] of lastBets)chips.set(pick,[...stack]);
     spinId=undefined;
     status.textContent='Last spin’s bets are back on the felt.';
     drawChips();
@@ -117,7 +131,7 @@ export function setupNumberGames(api, balance) {
     spinning=true;spinId??=crypto.randomUUID();drawChips();
     status.textContent='Spinning…';
     try{
-      const result=await api('roulette',{id:spinId,bets:[...chips].map(([pick,stake])=>({pick,stake}))});
+      const result=await api('roulette',{id:spinId,bets:[...chips].map(([pick,stack])=>({pick,stake:sumStack(stack)}))});
       await landWheel(result.number);
       if(!el('roulette').hidden)balance(result.balance);
       ball.textContent=result.number;ball.className=result.color;
@@ -125,12 +139,13 @@ export function setupNumberGames(api, balance) {
       const winning=result.bets.filter(bet=>bet.returned).map(bet=>roulette.bets.get(bet.pick).label);
       status.textContent=`${result.number} ${result.color}. ${net>0?'+':''}${pointText(net)} net.`+
         (winning.length?' Paid '+winning.join(', ')+'.':'');
-      lastBets=result.bets;
+      lastBets=new Map(chips);
       chips.clear();spinId=undefined;
     }catch(error){status.textContent=error.message;}
     finally{spinning=false;drawChips();}
   };
 
+  chipPicker(el('keno-wager'));
   const kenoWager=el('keno-wager'), kenoDraw=el('keno-draw'), kenoClear=el('keno-clear'), kenoStatus=el('keno-status');
   const spots=el('keno-spots'), quick=el('keno-quick');
   for(const count of Object.keys(keno.returns))spots.add(new Option(count,count,false,count==='5'));
@@ -200,7 +215,7 @@ export function setupNumberGames(api, balance) {
     pickStatus();drawKeno();
   };
   kenoDraw.onclick=async()=>{
-    if(drawing||picks.size!==count()||!kenoWager.reportValidity())return;
+    if(drawing||picks.size!==count()||!kenoWager.checkValidity())return;
     drawing=true;drawKeno();kenoStatus.textContent='Drawing…';
     const stake=kenoWager.valueAsNumber;
     if(!drawId||stake!==drawStake){drawId=crypto.randomUUID();drawStake=stake;}

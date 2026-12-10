@@ -140,3 +140,7 @@ body{padding:var(--casino-safe-top) var(--casino-safe-right) var(--casino-safe-b
   .split-target::before{inset:12px}
   .roulette-felt #roulette-grid .split-target.has-chip::after{inset:6px}
 }
+.casino-chip-tray { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.casino-chip-tray .casino-chip { width: 48px; height: 48px; border: 3px dashed #a4bdab; border-radius: 50%; padding: 0; font-size: 13px; font-weight: bold; }
+.casino-chip-tray .casino-chip[aria-pressed="true"] { background: #f3cc79; color: #182b20; border-color: #916429; }
+[data-wager]::after { content: attr(data-wager); display: block; color: #f3cc79; font-size: 0.85em; }

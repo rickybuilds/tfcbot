@@ -50,7 +50,7 @@ for(const [key,label] of [['horn','Horn'],['anycraps','Any craps'],['fire','Fire
 for(const n of nums){option('lay_'+n,'Lay '+n);option('odds_come_'+n,'Come odds '+n);option('odds_dontcome_'+n,'Don’t Come odds '+n);}
 for(const n of [4,6,8,10])option('hardway_'+n,'Hard '+n);
 for(const n of [2,3,11,12])option('prop_'+n,'Roll '+n);
-for(const n of [5,10,25,50,100,500,1000]){
+for(const n of [10,25,100,500,1000]){
   const b=document.createElement('button');b.textContent=n;b.onclick=()=>{chip=n;el('craps-chip').value=n;draw()};el('chips').append(b);
 }
 el('craps-chip').oninput=()=>{chip=el('craps-chip').valueAsNumber;draw();};
@@ -171,7 +171,14 @@ async function act(action,pick,fields={}){
     else el('notice').textContent=e.message;
   }finally{pending=false;draw();await sync();}
 }
-for(const b of document.querySelectorAll('[data-pick]'))b.onclick=()=>act('bet',b.dataset.pick);
+for(const b of document.querySelectorAll('[data-pick]')){
+  b.onclick=()=>act('bet',b.dataset.pick);
+  b.oncontextmenu=event=>{
+    event.preventDefault();
+    const bet=current?.bets.find(w=>key(w)===b.dataset.pick && removable.has(w.kind));
+    if(bet)void act('take',undefined,{kind:bet.kind,number:bet.number});
+  };
+}
 el('roll').onclick=()=>act('roll');el('extraBet').onclick=()=>act('bet',el('extras').value);
 el('craps-cancel').onclick=()=>{if(confirm('Cancel this round and return the wagers?'))void act('cancel');};
 draw();
