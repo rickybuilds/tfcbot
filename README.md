@@ -2,6 +2,31 @@
 
 A custom Discord bot and server automation platform for Team Fortress Classic pickups and league play.
 
+## HLDS crash dump cleanup
+
+On the Linux game server, install the cleanup script from this checkout and
+preview the files it would remove. The script uses GNU `find` and targets regular
+`core.hlds*` files directly under `/root/steamcmd/tfc` that were last modified
+at least 48 hours ago.
+
+```sh
+sudo install -m 0755 scripts/cleanup-hlds-cores.sh /usr/local/sbin/cleanup-hlds-cores
+sudo /usr/local/sbin/cleanup-hlds-cores --dry-run
+```
+
+Run `sudo crontab -e` and add the following to root's crontab. The cleanup runs
+daily at 9:30 a.m. Eastern time and follows daylight saving time.
+
+```cron
+CRON_TZ=America/New_York
+30 9 * * * /usr/local/sbin/cleanup-hlds-cores
+```
+
+`CRON_TZ` applies to the entries that follow it. Give this job its own file in
+`/etc/cron.d` if other jobs use a different timezone, and put `root` between the
+schedule and command in that file. If your cron daemon lacks `CRON_TZ` support,
+use the schedule alone on a host whose cron timezone is already `America/New_York`.
+
 ## Local match parsing
 
 Collected logs go to TFCStats and public Hampalyzer for their result links, and
