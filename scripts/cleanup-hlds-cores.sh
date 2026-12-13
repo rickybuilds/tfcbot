@@ -18,5 +18,12 @@ case "$core_dir" in
     *) printf 'HLDS_CORE_DIR must be an absolute path\n' >&2; exit 2 ;;
 esac
 
+set -- "$core_dir"
+if [ -d "$core_dir/crashlogs" ]; then
+    set -- "$@" "$core_dir/crashlogs"
+fi
+
 # GNU find rounds age down to whole minutes. This selects ages of 48 hours or more.
-exec find -P "$core_dir" -maxdepth 1 -type f -name 'core.hlds*' -mmin +2879 "$action"
+exec find -P "$@" -regextype posix-extended -maxdepth 1 -type f \
+    \( -name 'core.hlds*' -o -regex '.*/core[.][0-9]+' \) \
+    -mmin +2879 "$action"

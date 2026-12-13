@@ -6,8 +6,8 @@ A custom Discord bot and server automation platform for Team Fortress Classic pi
 
 On the Linux game server, install the cleanup script from this checkout and
 preview the files it would remove. The script uses GNU `find` and targets regular
-`core.hlds*` files directly under `/root/steamcmd/tfc` that were last modified
-at least 48 hours ago.
+`core.hlds*` and `core.<number>` files last modified at least 48 hours ago.
+It checks `/root/steamcmd/tfc` and its `crashlogs` subdirectory.
 
 ```sh
 sudo install -m 0755 scripts/cleanup-hlds-cores.sh /usr/local/sbin/cleanup-hlds-cores
@@ -21,6 +21,11 @@ daily at 9:30 a.m. Eastern time and follows daylight saving time.
 CRON_TZ=America/New_York
 30 9 * * * /usr/local/sbin/cleanup-hlds-cores
 ```
+
+Use `HLDS_CORE_DIR=/root/steamcmd/tfc-conc` before the command to check
+`tfc-conc` and its `crashlogs` subdirectory. Add a cron entry for each server
+directory on the host. For a script uploaded to `/root` by SFTP, use
+`/bin/sh /root/cleanup-hlds-cores.sh` as the command.
 
 `CRON_TZ` applies to the entries that follow it. Give this job its own file in
 `/etc/cron.d` if other jobs use a different timezone, and put `root` between the
