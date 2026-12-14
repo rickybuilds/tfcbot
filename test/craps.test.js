@@ -95,10 +95,14 @@ test('a player can take down only their dont line bet after a point',t=>{
 
 
 test('field and proposition bets settle once with correct payouts',t=>{
- const {games,store}=setup(t,[2,3,1,1]);const base={guildId:'g',channelId:'c',userId:'a'};
+ const {games,store}=setup(t,[2,3,1,1,6,6]);const base={guildId:'g',channelId:'c',userId:'a'};
  const r=games.crapsJoin({...base,pick:'pass',stake:10,context:ctx('join')});games.crapsRoll({...base,roundId:r.id,context:ctx('point')});
  games.crapsWager({...base,kind:'field',stake:10,context:ctx('field')});games.crapsWager({...base,kind:'prop',number:2,stake:2,context:ctx('prop')});
- games.crapsRoll({...base,roundId:r.id,context:ctx('roll')});assert.equal(store.account('a').balance,1070);assert.equal(store.assertAccounting(),true);
+ games.crapsRoll({...base,roundId:r.id,context:ctx('roll')});assert.equal(store.account('a').balance,1080);
+ games.crapsWager({...base,kind:'field',stake:10,context:ctx('field-12')});
+ const result=games.crapsRoll({...base,roundId:r.id,context:ctx('roll-12')});
+ assert.equal(result.wagerResults[0].returned,40);
+ assert.equal(store.account('a').balance,1110);assert.equal(store.assertAccounting(),true);
 });
 test('come and dont come move to their own points and settle independently',t=>{
  const {games,store}=setup(t,[2,3,3,3,1,5]);const b={guildId:'g',channelId:'c',userId:'a'};
@@ -205,7 +209,7 @@ test('new wagers persist after restart and settlement failure rolls back every p
  const r=games.crapsJoin({...b,pick:'pass',stake:10,context:ctx('join')});games.crapsRoll({...b,roundId:r.id,context:ctx('point')});games.crapsWager({...b,kind:'field',stake:10,context:ctx('field')});
  const restarted=new PointGames(new PredictionStore(db),{randomInt:()=>0});db.exec("CREATE TRIGGER fail_extra BEFORE INSERT ON prediction_transactions WHEN NEW.kind='house_funding' BEGIN SELECT RAISE(ABORT,'test failure'); END");
  assert.throws(()=>restarted.crapsRoll({...b,roundId:r.id,context:ctx('fail')}),/test failure/);assert.equal(store.account('a').balance,980);assert.equal(store.assertAccounting(),true);
- db.exec('DROP TRIGGER fail_extra');restarted.crapsRoll({...b,roundId:r.id,context:ctx('retry')});assert.equal(store.account('a').balance,1010);assert.equal(store.assertAccounting(),true);
+ db.exec('DROP TRIGGER fail_extra');restarted.crapsRoll({...b,roundId:r.id,context:ctx('retry')});assert.equal(store.account('a').balance,1020);assert.equal(store.assertAccounting(),true);
 });
 
 test('lay bets pay the three true-odds rates less commission',t=>{

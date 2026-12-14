@@ -106,7 +106,7 @@ for(const n of nums){
 }
 spot(lines,'dontcome','Don’t Come Bar','1:1 · 12 pushes',state=>!!state.point);
 spot(lines,'come','Come','1:1',state=>!!state.point);
-spot(lines,'field','Field','3, 4, 9, 10, 11 pay 1:1 · 2 and 12 pay 2:1').classList.add('craps-field');
+spot(lines,'field','Field','3, 4, 9, 10, 11 pay 1:1 · 2 and 12 pay 3:1').classList.add('craps-field');
 for(const [kind,label] of [['dont','Don’t Pass'],['pass','Pass Line']]){
   spot(lines,kind,label,kind==='dont'?'1:1 · 12 pushes':'1:1',canLine);
 }

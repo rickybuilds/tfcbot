@@ -34,7 +34,7 @@ function settle(g,round,dice,ctx){
    else if(!won)returned=0;
    else {const ratio=[4,10].includes(point)?[2,1]:[5,9].includes(point)?[3,2]:[6,5];const [n,d]=dark?[ratio[1],ratio[0]]:ratio;returned=b.stake+Math.floor(b.stake*n/d);}
   }
-  if(b.kind==='field')returned=[2,12].includes(sum)?b.stake*3:[3,4,9,10,11].includes(sum)?b.stake*2:0;
+  if(b.kind==='field')returned=[2,12].includes(sum)?b.stake*4:[3,4,9,10,11].includes(sum)?b.stake*2:0;
   if(b.kind==='prop')returned=sum===b.number?b.stake*(b.number===2||b.number===12?31:16):0;
   if(b.kind==='anyseven')returned=sum===7?b.stake*5:0;
   if(b.kind==='anycraps')returned=[2,3,12].includes(sum)?b.stake*8:0;
