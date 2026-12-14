@@ -15,7 +15,7 @@ const SESSION_MS = 2 * 60 * 60 * 1000;
 
 function state(games, table) {
   const {round, bets} = felt.snapshot(games, table);
-  const fire=round&&games.store.db.prepare('SELECT made_mask FROM point_craps_fire_hands WHERE guild_id=? AND channel_id=? AND active=1').get(table.guildId,table.channelId);
+  const fire=round&&games.store.db.prepare('SELECT made_mask, started FROM point_craps_fire_hands WHERE guild_id=? AND channel_id=? AND active=1').get(table.guildId,table.channelId);
   const last = JSON.parse(games.store.metadata(felt.rollKey(table), 'null'));
   const payout = last && [
     ...(last.lineResults || []).filter(b => b.userId === table.userId).map(b => ({name: b.pick === 'dont' ? 'Don’t Pass' : 'Pass Line', amount: b.returned, stake: b.stake})),
@@ -29,6 +29,7 @@ function state(games, table) {
     balance: games.store.account(table.userId)?.balance ?? 1000,
     bets: bets.filter(b => b.user_id === table.userId).map(({kind, number, stake, working}) => ({kind, number, stake, working})),
     canCancel:round?.shooter===table.userId&&round.state==='open'&&!bets.some(b=>b.working&&b.kind!=='place'),
+    fireOpen:!!fire&&!fire.started,
     firePoints:[4,5,6,8,9,10].filter((_,i)=>fire?.made_mask&(1<<i)),
   };
 }

@@ -23,13 +23,22 @@
 <div id="table" hidden>
 <div class="table-nav"><button id="back">‹ Craps room</button><h2 id="table-title" tabindex="-1"></h2></div>
 <section class="rail"><strong id="phase"></strong><div id="dice" role="img" aria-label="Dice have not been rolled"></div></section>
-<section class="felt" aria-label="Betting felt"><div id="places" class="places"></div>
-<div class="lanes"><button data-pick="dontcome">Don’t Come</button><button class="come" data-pick="come">Come</button></div>
-<button class="field" data-pick="field"><span>② · 3 · 4 · 9 · 10 · 11 · ⑫</span>Field</button>
-<button class="dont" data-pick="dont">Don’t Pass Bar</button><button class="pass" data-pick="pass">Pass Line</button></section>
-<section class="tools"><div><small>Choose your chip</small><div id="chips"></div><label hidden>Custom chip <input id="craps-chip" type="number" inputmode="numeric" min="1" max="1000" step="1" value="10"></label></div><button id="roll" disabled>Roll dice</button></section>
+<section class="tools">
+  <div><small>Choose your chip</small><div id="chips"></div><label>Custom chip <input id="craps-chip" type="number" inputmode="numeric" min="1" max="1000" step="1" value="10" required></label></div>
+  <button id="roll" disabled>Roll dice</button>
+</section>
 <p id="notice" role="status">Opening your table…</p>
-<details><summary>Odds & proposition bets</summary><div class="advanced"><select id="extras" aria-label="Additional wager"></select><button id="extraBet">Place bet</button></div></details>
+<section class="felt craps-felt" aria-label="Craps betting felt">
+  <div class="craps-main">
+    <div class="craps-puck-rest"><span id="craps-puck" class="craps-puck">OFF</span></div>
+    <div id="craps-numbers" aria-label="Point numbers"></div>
+    <div id="craps-lines" aria-label="Line and field bets"></div>
+  </div>
+  <section class="craps-center" aria-labelledby="craps-center-title">
+    <h3 id="craps-center-title">Center bets</h3>
+    <div id="craps-center-bets"></div>
+  </section>
+</section>
 <section class="wagers"><h2>Your wagers</h2><ul id="bets"></ul><button id="craps-cancel" hidden>Cancel round and refund wagers</button></section></div>
 <section id="blackjack" class="casino-game" aria-labelledby="bj-title" hidden>
   <h2 id="bj-title">Blackjack</h2>

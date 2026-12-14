@@ -4,7 +4,7 @@ const nums=[4,5,6,8,9,10];
 const option=(label,value)=>({label,value});
 const groups=[
  [option('Pass line','pass'),option("Don't pass",'dont'),option('Come','come'),option("Don't come",'dontcome'),...nums.map(n=>option(`Place ${n}`,`place_${n}`))],
- [option('Field','field'),option('Any craps (2, 3, 12)','anycraps'),option('Horn (2, 3, 11, 12)','horn'),option('Fire bet','fire'),...[4,6,8,10].map(n=>option(`Hard ${n}`,`hardway_${n}`)),...nums.map(n=>option(`Lay ${n}`,`lay_${n}`)),...[2,3,11,12].map(n=>option(`Roll ${n}`,`prop_${n}`))],
+ [option('Field','field'),option('Any craps (2, 3, 12)','anycraps'),option('Any seven','anyseven'),option('Horn (2, 3, 11, 12)','horn'),option('Fire bet','fire'),...[4,6,8,10].map(n=>option(`Hard ${n}`,`hardway_${n}`)),...nums.map(n=>option(`Lay ${n}`,`lay_${n}`)),...[2,3,11,12].map(n=>option(`Roll ${n}`,`prop_${n}`))],
  [option('Pass odds','odds_pass'),option("Don't pass odds",'odds_dont'),...nums.map(n=>option(`Come odds ${n}`,`odds_come_${n}`)),...nums.map(n=>option(`Don't come odds ${n}`,`odds_dontcome_${n}`))]
 ];
 const options=new Map(groups.flat().map(x=>[x.value,x.label]));

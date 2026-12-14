@@ -1,4 +1,4 @@
-*{box-sizing:border-box}body{margin:0;background:#101b19;color:#f4f1dd;font:16px "Segoe UI",sans-serif}main{max-width:960px;margin:auto;padding:clamp(12px,3vw,36px)}header,.rail,.tools,.advanced,li{display:flex;align-items:center;justify-content:space-between;gap:12px}header{margin-bottom:18px}h1,h2{margin:0;font:normal clamp(25px,5vw,46px) Georgia,serif}h1 em{color:#f6cd70}header div{text-align:right}small{display:block;font-size:12px;color:#bbcac0;margin-bottom:5px}#balance{font-size:24px;font-variant-numeric:tabular-nums}.rail{padding:12px 4px;font-size:14px}.felt{background:radial-gradient(ellipse at top,#237456,#095038);border:5px solid #825b38;border-radius:19px;padding:clamp(10px,2.5vw,25px);box-shadow:inset 0 0 24px #073e30}.felt button{position:relative;border:1px solid #e1dba6;border-radius:0;background:transparent;color:#f7edbf;text-transform:uppercase;font: bold clamp(15px,3vw,30px) Georgia,serif;min-height:50px}.felt button:disabled{color:#b1c0a9}.places{display:grid;grid-template-columns:repeat(6,1fr)}.places button{height:clamp(78px,14vw,130px);font-size:clamp(23px,5vw,50px);color:#ffdb75}.places .on:before{content:'ON';position:absolute;top:3px;left:4px;border-radius:12px;background:#faf3d9;color:#183e2c;font:bold 11px sans-serif;padding:2px 6px}.lanes{display:grid;grid-template-columns:1fr 2fr}.felt .come,.felt .pass{letter-spacing:.16em}.felt .field,.felt .dont,.felt .pass{display:block;width:100%}.felt .field span{display:block;color:#f5d678;font-size:16px}.felt .field{padding:12px}.felt .pass{border-radius:0 0 30px 30px}.amount{display:inline-block;border-radius:12px;background:#fff0b7;color:#283022;font:bold 12px sans-serif;padding:3px 6px;margin-left:5px}.places .amount{display:block;width:fit-content;margin:0 auto;font-size:10px}button,select{font:inherit;color:inherit;background:#243932;border:1px solid #557160;border-radius:7px;padding:8px;cursor:pointer}button:disabled{cursor:default;opacity:.72}button:enabled:hover{background-color:#ffffff18}button:focus-visible,select:focus-visible{outline:3px solid #f9ca61;outline-offset:2px}.tools{margin-top:18px;align-items:end}#chips{display:flex;flex-wrap:wrap;gap:6px}#chips button{border:3px dashed #849e91;border-radius:50%;width:48px;height:48px;padding:0;font-weight:bold;font-size:13px}#chips [aria-pressed=true],#roll{background:#f3cc79;color:#182b20;border-color:#b08134}#roll{min-width:88px;font-weight:bold}#notice{min-height:1.4em;color:#f5d99a}details,.wagers{border-top:1px solid #42544b;padding:14px 0}summary{cursor:pointer}.advanced{justify-content:start;margin-top:12px}select{max-width:65%}h2{font-size:22px}ul{padding:0;list-style:none}li{margin:6px 0}li button{font-size:13px}@media(max-width:480px){.tools{align-items:center}.places button{padding:2px}.felt{padding:8px}#chips button{width:39px;height:39px}.rail{font-size:12px}}
+*{box-sizing:border-box}body{margin:0;background:#101b19;color:#f4f1dd;font:16px "Segoe UI",sans-serif}main{max-width:960px;margin:auto;padding:clamp(12px,3vw,36px)}header,.rail,.tools,.advanced,li{display:flex;align-items:center;justify-content:space-between;gap:12px}header{margin-bottom:18px}h1,h2{margin:0;font:normal clamp(25px,5vw,46px) Georgia,serif}h1 em{color:#f6cd70}header div{text-align:right}small{display:block;font-size:12px;color:#bbcac0;margin-bottom:5px}#balance{font-size:24px;font-variant-numeric:tabular-nums}.rail{padding:12px 4px;font-size:14px}.felt{background:radial-gradient(ellipse at top,#237456,#095038);border:5px solid #825b38;border-radius:19px;padding:clamp(10px,2.5vw,25px);box-shadow:inset 0 0 24px #073e30}.felt button{position:relative;border:1px solid #e1dba6;border-radius:0;background:transparent;color:#f7edbf;text-transform:uppercase;font: bold clamp(15px,3vw,30px) Georgia,serif;min-height:50px}.felt button:disabled{color:#b1c0a9}button,select{font:inherit;color:inherit;background:#243932;border:1px solid #557160;border-radius:7px;padding:8px;cursor:pointer}button:disabled{cursor:default;opacity:.72}button:enabled:hover{background-color:#ffffff18}button:focus-visible,select:focus-visible{outline:3px solid #f9ca61;outline-offset:2px}.tools{margin-top:18px;align-items:end}#chips{display:flex;flex-wrap:wrap;gap:6px}#chips button{border:3px dashed #849e91;border-radius:50%;width:48px;height:48px;padding:0;font-weight:bold;font-size:13px}#chips [aria-pressed=true],#roll{background:#f3cc79;color:#182b20;border-color:#b08134}#roll{min-width:88px;font-weight:bold}#notice{min-height:1.4em;color:#f5d99a}details,.wagers{border-top:1px solid #42544b;padding:14px 0}summary{cursor:pointer}.advanced{justify-content:start;margin-top:12px}select{max-width:65%}h2{font-size:22px}ul{padding:0;list-style:none}li{margin:6px 0}li button{font-size:13px}@media(max-width:480px){.tools{align-items:center}.felt{padding:8px}#chips button{width:39px;height:39px}.rail{font-size:12px}}
 [hidden]{display:none!important}
 #room{max-width:610px;margin:clamp(24px,6vw,58px) auto}
 #room-title{font-size:clamp(28px,5vw,40px)}
@@ -129,8 +129,6 @@ body{padding:var(--casino-safe-top) var(--casino-safe-right) var(--casino-safe-b
   .advanced select{min-height:44px;max-width:100%}
   .tools{align-items:end;flex-wrap:wrap}
   #chips button{width:44px;height:44px}
-  .places button{font-size:clamp(17px,6vw,28px);height:66px}
-  .felt .lanes button{letter-spacing:normal;padding-inline:3px}
   #keno .casino-controls,#roulette .casino-controls{margin:0 0 12px}
   #keno-status,#roulette-status{margin:0 0 12px}
   .keno-felt{grid-template-columns:repeat(6,minmax(0,1fr))}
@@ -161,3 +159,81 @@ body{padding:var(--casino-safe-top) var(--casino-safe-right) var(--casino-safe-b
 :is([data-pick-baccarat], [data-pick-coinflip])::after { content: attr(data-wager); display: block; min-height: 1.2em; font-size: 0.85em; }
 :is([data-pick-baccarat], [data-pick-coinflip])[aria-pressed="true"] { background: #f3cc79; color: #182b20; border-color: #b08134; }
 :is([data-pick-baccarat], [data-pick-coinflip])[aria-pressed="true"]::after { color: inherit; font-weight: 700; }
+
+.craps-felt {
+  display: grid;
+  grid-template-columns: minmax(0, 2.5fr) minmax(200px, 1fr);
+  gap: 14px;
+}
+.craps-puck-rest { min-height: 32px; margin-bottom: 5px; }
+.craps-puck {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  height: 26px;
+  border: 2px solid #f4f0dc;
+  border-radius: 50%;
+  background: #182420;
+  color: #fff;
+  font: 800 10px "Segoe UI", sans-serif;
+}
+.craps-puck.working { background: #f4f0dc; color: #182420; }
+.craps-point .craps-puck { position: absolute; inset: 3px auto auto 3px; z-index: 1; pointer-events: none; }
+#craps-numbers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.craps-number { min-width: 0; display: grid; align-content: start; gap: 3px; }
+#craps-lines { display: grid; gap: 4px; margin-top: 8px; }
+.craps-spot {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  border: 1px solid #d9d6aa;
+  border-radius: 5px;
+  background: #08483260;
+}
+.craps-spot[hidden], .craps-stack[hidden] { display: none; }
+.craps-felt .craps-target {
+  width: 100%;
+  min-height: 48px;
+  padding: 5px 2px;
+  border: 0;
+  border-radius: 4px;
+  color: #fff3d0;
+  text-align: center;
+  text-transform: none;
+  font: 700 clamp(12px, 1.8vw, 16px) Georgia, serif;
+}
+.craps-felt div.craps-target { min-height: 0; }
+.craps-felt .craps-target small { font: 500 11px/1.25 "Segoe UI", sans-serif; margin: 3px 0 0; color: #ffe19c; }
+.craps-point .craps-target { min-height: 74px; padding-top: 22px; font-size: 25px; }
+.craps-felt .craps-stack {
+  justify-self: center;
+  max-width: 100%;
+  min-height: 28px;
+  margin: 0 0 5px;
+  padding: 3px 5px;
+  border: 2px dashed #996521;
+  border-radius: 999px;
+  background: #ffe1a0;
+  color: #29251a;
+  box-shadow: 0 2px #af7834, 0 4px #543920;
+  text-align: center;
+  font: 800 11px/1.15 "Segoe UI", sans-serif;
+  overflow-wrap: anywhere;
+}
+.craps-felt button.craps-stack { min-height: 36px; }
+.craps-felt button.craps-stack:hover { background: #fff0cb; }
+.craps-felt .craps-stack[aria-pressed="false"] { background: #e4e3d5; border-color: #667269; }
+.craps-center { padding: 8px; border: 1px solid #f0c976; border-radius: 10px; }
+.craps-center h3 { margin: 0 0 8px; text-align: center; color: #ffe19c; }
+#craps-center-bets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+#craps-center-bets .wide { grid-column: 1 / -1; }
+#craps-center-bets .one-roll { background: #782b29; }
+@media (max-width: 680px) {
+  .craps-felt { grid-template-columns: minmax(0, 1fr); }
+  #craps-center-bets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 500px) {
+  #craps-numbers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #craps-center-bets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

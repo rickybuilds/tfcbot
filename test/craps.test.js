@@ -384,3 +384,24 @@ test('Activity room closes idle tables independently and refunds unresolved wage
  assert.equal(store.account('a').balance,1000);
  assert.equal(store.assertAccounting(),true);
 });
+test('Activity places, refunds and settles Any Seven at four to one', t => {
+ const {games,store}=setup(t,[2,3,3,4]);
+ const {play,state}=require('../activity/server');
+ const table={guildId:'g',channelId:'c',userId:'a'};
+ const act=(action,fields={})=>play(games,table,{
+  id:require('node:crypto').randomUUID(),revision:state(games,table).revision,action,...fields,
+ });
+ act('bet',{pick:'pass',stake:10});
+ act('bet',{pick:'anyseven',stake:50});
+ act('take',{kind:'anyseven',number:null});
+ assert.equal(state(games,table).balance,990);
+ act('bet',{pick:'anyseven',stake:50});
+ act('roll');
+ assert.equal(state(games,table).bets.some(b=>b.kind==='anyseven'),false);
+ assert.equal(state(games,table).balance,940);
+ act('bet',{pick:'anyseven',stake:50});
+ act('roll');
+ assert.equal(state(games,table).balance,1140);
+ assert.equal(state(games,table).bets.length,0);
+ assert.equal(store.assertAccounting(),true);
+});

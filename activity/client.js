@@ -4,7 +4,7 @@ import {setupSideGames} from './sideGames';
 const el=id=>document.getElementById(id);
 const roomNotice=el('room-notice');
 const nums=[4,5,6,8,9,10];
-let chip, session, current, pending=false, polling=false, generation=0;
+let chip=el('craps-chip').valueAsNumber, session, current, pending=false, polling=false, generation=0;
 let lastSeenRoll, rolling=false, tableId;
 let activeGame='craps';
 const pipPositions=[[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
@@ -40,36 +40,126 @@ function describeRoll(roll){
   const payouts=roll.payout.filter(item=>item.amount>0).map(item=>`${item.name} paid ${item.amount.toLocaleString()} pts`);
   el('notice').textContent=`Rolled ${roll.sum}. ${payouts.length?payouts.join(' · '):'No payout this roll.'}`;
 }
-const names=new Map([['pass','Pass Line'],['dont','Don’t Pass'],['field','Field'],['come','Come'],['dontcome','Don’t Come']]);
-for(const n of nums){
-  const b=document.createElement('button');b.dataset.pick='place_'+n;b.textContent=n;
-  el('places').append(b);names.set(b.dataset.pick,'Place '+n);
+const names=new Map();
+const spots=new Map();
+const pointBoxes=new Map();
+const lines=el('craps-lines');
+const center=el('craps-center-bets');
+const switchable=new Set(['place','hardway','lay','odds_pass','odds_dont','odds_come','odds_dontcome']);
+
+function workingNow(wager, point){
+  return wager.working==='on' || (wager.working==='auto' &&
+    (!!point || !['place','hardway','odds_come'].includes(wager.kind)));
 }
-function option(value,label){el('extras').add(new Option(label,value));names.set(value,label);}
-for(const [key,label] of [['horn','Horn'],['anycraps','Any craps'],['fire','Fire'],['odds_pass','Pass odds'],['odds_dont','Don’t Pass odds']])option(key,label);
-for(const n of nums){option('lay_'+n,'Lay '+n);option('odds_come_'+n,'Come odds '+n);option('odds_dontcome_'+n,'Don’t Come odds '+n);}
-for(const n of [4,6,8,10])option('hardway_'+n,'Hard '+n);
-for(const n of [2,3,11,12])option('prop_'+n,'Roll '+n);
+
+function spot(parent, pick, label, payout, canBet=state=>state.active, displayOnly=false){
+  names.set(pick,label);
+  const box=document.createElement('div');
+  box.className='craps-spot';
+  const target=document.createElement(displayOnly?'div':'button');
+  target.className='craps-target';
+  target.append(label);
+  const odds=document.createElement('small');
+  target.append(odds);
+  if(!displayOnly){
+    target.type='button';
+    target.onclick=()=>act('bet',pick);
+  }
+  const stack=document.createElement(switchable.has(pick.replace(/_\d+$/,''))?'button':'span');
+  stack.className='craps-stack';
+  if(stack.tagName==='BUTTON'){
+    stack.type='button';
+    stack.onclick=()=>{
+      const wager=current?.bets.find(w=>key(w)===pick);
+      if(wager)void act('working',undefined,{
+        kind:wager.kind,number:wager.number,working:workingNow(wager,current.point)?'off':'on',
+      });
+    };
+  }
+  box.append(target,stack);
+  parent.append(box);
+  spots.set(pick,{target,stack,odds,payout,canBet});
+  return box;
+}
+
+function trueOdds(n, dark){
+  const ratio=[4,10].includes(n)?[2,1]:[5,9].includes(n)?[3,2]:[6,5];
+  return (dark?[...ratio].reverse():ratio).join(':');
+}
+const hasBet=(state, pick)=>state.bets.some(w=>key(w)===pick);
+const canLine=state=>!state.point && !state.bets.some(w=>w.kind==='pass'||w.kind==='dont');
+
+for(const n of nums){
+  const column=document.createElement('section');
+  column.className='craps-number';
+  column.setAttribute('aria-label','Point '+n);
+  el('craps-numbers').append(column);
+  const payout=[4,10].includes(n)?'9:5':[5,9].includes(n)?'7:5':'7:6';
+  const pointBox=spot(column,'place_'+n,String(n),'Place · '+payout,state=>!!state.point);
+  pointBox.classList.add('craps-point');
+  pointBoxes.set(n,pointBox);
+  spot(column,'lay_'+n,'Lay',trueOdds(n,true)+' less vig',state=>state.active&&!hasBet(state,'lay_'+n));
+  for(const [kind,label] of [['come','Come'],['dontcome','Don’t Come']]){
+    spot(column,kind+'_'+n,label,'1:1',undefined,true);
+    spot(column,'odds_'+kind+'_'+n,label+' odds',trueOdds(n,kind==='dontcome'),state=>hasBet(state,kind+'_'+n));
+  }
+}
+spot(lines,'dontcome','Don’t Come Bar','1:1 · 12 pushes',state=>!!state.point);
+spot(lines,'come','Come','1:1',state=>!!state.point);
+spot(lines,'field','Field','3, 4, 9, 10, 11 pay 1:1 · 2 and 12 pay 2:1');
+for(const [kind,label] of [['dont','Don’t Pass'],['pass','Pass Line']]){
+  spot(lines,kind,label,kind==='dont'?'1:1 · 12 pushes':'1:1',canLine);
+  spot(lines,'odds_'+kind,label+' odds',state=>state?.point?trueOdds(state.point,kind==='dont'):'True odds',
+    state=>!!state.point && hasBet(state,kind));
+}
+spot(center,'anyseven','Any Seven','One roll · 4:1').classList.add('wide','one-roll');
+const pairs={4:'⚁ ⚁',6:'⚂ ⚂',8:'⚃ ⚃',10:'⚄ ⚄'};
+for(const n of [6,10,8,4]){
+  spot(center,'hardway_'+n,'Hard '+n,pairs[n]+' · '+([4,10].includes(n)?'7:1':'9:1'),
+    state=>state.active&&!hasBet(state,'hardway_'+n));
+}
+for(const n of [2,3,12,11])spot(center,'prop_'+n,'Roll '+n,[2,12].includes(n)?'30:1':'15:1');
+spot(center,'anycraps','Any Craps','2, 3, 12 · 7:1').classList.add('wide','one-roll');
+spot(center,'horn','Horn','2 / 12 pay 27:4 · 3 / 11 pay 3:1 · Multiples of 4');
+spot(center,'fire','Fire','4 points pay 24:1 · 5 pay 249:1 · 6 pay 999:1',
+  state=>state.fireOpen&&!hasBet(state,'fire'));
 for(const n of [10,25,100,500,1000]){
   const b=document.createElement('button');b.textContent=n;b.onclick=()=>{chip=n;el('craps-chip').value=n;draw()};el('chips').append(b);
 }
 el('craps-chip').oninput=()=>{chip=el('craps-chip').valueAsNumber;draw();};
-function key(b){return b.number ? b.kind+'_'+b.number : b.kind;}
-const removable=new Set(['place','dont','field','prop','anycraps','horn','fire','hardway','lay','dontcome','odds_pass','odds_dont','odds_come','odds_dontcome']);
-const switchable=new Set(['place','hardway','lay','odds_pass','odds_dont','odds_come','odds_dontcome']);
+function key(b){
+  return b.number && !['odds_pass','odds_dont'].includes(b.kind) ? b.kind+'_'+b.number : b.kind;
+}
+const removable=new Set(['place','dont','field','prop','anycraps','anyseven','horn','fire','hardway','lay','dontcome','odds_pass','odds_dont','odds_come','odds_dontcome']);
 function draw(){
   el('back').disabled=pending;
   for(const b of el('chips').children){b.setAttribute('aria-pressed',Number(b.textContent)===chip);b.disabled=pending;}
   el('craps-chip').disabled=pending;
-  for(const b of document.querySelectorAll('[data-pick]')){
-    const k=b.dataset.pick, place=k.startsWith('place_'),line=['pass','dont'].includes(k);
-    b.disabled=!current||pending||(line?!!current.point:place||['come','dontcome'].includes(k)?!current.point:!current.active);
-    b.classList.toggle('on',place && current?.point===Number(k.slice(6)));
-    b.querySelector('.amount')?.remove();
-    const total=current?.bets.filter(w=>key(w)===k).reduce((a,w)=>a+w.stake,0);
-    if(total){const tag=document.createElement('span');tag.className='amount';tag.textContent=total.toLocaleString();b.append(tag);}
+  const puck=el('craps-puck');
+  const point=current?.point;
+  const puckHome=pointBoxes.get(point)||document.querySelector('.craps-puck-rest');
+  if(puck.parentNode!==puckHome)puckHome.prepend(puck);
+  puck.textContent=point?'ON':'OFF';
+  puck.classList.toggle('working',!!point);
+  for(const [pick,{target,stack,odds,payout,canBet}] of spots){
+    const active=current?.bets.filter(w=>key(w)===pick)||[];
+    const wager=active[0];
+    const total=active.reduce((sum,w)=>sum+w.stake,0);
+    const toggle=stack.tagName==='BUTTON';
+    const working=toggle&&wager&&workingNow(wager,point);
+    const displayOnly=target.tagName!=='BUTTON';
+    target.parentNode.hidden=displayOnly&&!total;
+    target.disabled=pending||!current||!canBet(current)||(pick.startsWith('odds_')&&!!wager);
+    odds.textContent=typeof payout==='function'?payout(current):payout;
+    stack.hidden=!total;
+    stack.textContent=total ? total.toLocaleString()+' pts'+(toggle?(working?' · ON':' · OFF'):'') : '';
+    if(toggle){
+      stack.disabled=pending||!wager;
+      stack.setAttribute('aria-pressed',!!working);
+      stack.setAttribute('aria-label',names.get(pick)+': '+stack.textContent+'. Turn '+(working?'off':'on'));
+    }
   }
-  el('roll').disabled=!current?.active||pending;el('extraBet').disabled=!current?.active||pending;
+  el('roll').disabled=!current?.active||pending;
   el('craps-cancel').hidden=!current?.canCancel;
   el('craps-cancel').disabled=pending;
   if(!current)return;
@@ -88,7 +178,7 @@ function draw(){
       select.onchange=()=>act('working',undefined,{kind:w.kind,number:w.number,working:select.value});
       controls.append(select);
     }
-    if(removable.has(w.kind)){const b=document.createElement('button');b.textContent='Take down';b.disabled=pending;b.onclick=()=>act('take',undefined,{kind:w.kind,number:w.number});controls.append(b);}
+    if(removable.has(w.kind)&&(w.kind!=='fire'||current.fireOpen)){const b=document.createElement('button');b.textContent='Take down';b.disabled=pending;b.onclick=()=>act('take',undefined,{kind:w.kind,number:w.number});controls.append(b);}
     if(controls.childElementCount)li.append(controls);
     el('bets').append(li);
   }
@@ -133,7 +223,7 @@ async function enter(slot){
     current=await api('enter',{slot});tableId=current.tableId;lastSeenRoll=current.lastRoll?.eventId;
     el('room').hidden=true;el('table').hidden=false;
     el('table-title').textContent=slot===4?'Carryover table':'Table '+slot;
-    el('notice').textContent='Select a chip, then tap a wager.';
+    el('notice').textContent='Tap a spot to bet. Tap an ON or OFF chip stack to change whether it works.';
     el('table-title').focus();
     void syncPresence();
   }catch(e){el('room-notice').textContent=e.message;}
@@ -157,11 +247,15 @@ async function sync(){
 }
 async function act(action,pick,fields={}){
   if(!current||pending)return;
-  if(action==='bet' && chip===undefined){el('notice').textContent='Select a chip first.';return;}
+  if(action==='bet' && !el('craps-chip').checkValidity()){
+    el('notice').textContent='Choose a whole chip value from 1 to 1,000.';
+    el('craps-chip').focus();
+    return;
+  }
   pending=true;generation++;draw();
   const animation=action==='roll'?animateDice():null;
   try{
-    current=await api('play',{tableId,action,pick,stake:chip,id:crypto.randomUUID(),revision:current.revision,...fields});
+    current=await api('play',{tableId,action,pick,stake:action==='bet'?chip:undefined,id:crypto.randomUUID(),revision:current.revision,...fields});
     if(animation)await animation;
     if(action==='roll'){
       lastSeenRoll=current.lastRoll?.eventId;
@@ -173,15 +267,7 @@ async function act(action,pick,fields={}){
     else el('notice').textContent=e.message;
   }finally{pending=false;draw();await sync();}
 }
-for(const b of document.querySelectorAll('[data-pick]')){
-  b.onclick=()=>act('bet',b.dataset.pick);
-  b.oncontextmenu=event=>{
-    event.preventDefault();
-    const bet=current?.bets.find(w=>key(w)===b.dataset.pick && removable.has(w.kind));
-    if(bet)void act('take',undefined,{kind:bet.kind,number:bet.number});
-  };
-}
-el('roll').onclick=()=>act('roll');el('extraBet').onclick=()=>act('bet',el('extras').value);
+el('roll').onclick=()=>act('roll');
 el('craps-cancel').onclick=()=>{if(confirm('Cancel this round and return the wagers?'))void act('cancel');};
 draw();
 const otherGames=casinoGames(api, value=>{el('balance').textContent=value.toLocaleString();});
