@@ -5,6 +5,7 @@ const {rollKey} = require('../predictions/crapsFelt');
 const IDLE_MS = 10 * 60 * 1000;
 const slots = [1, 2, 3];
 const carryoverSlot=4;
+const shooterKey=table=>rollKey(table)+':next-shooter';
 const tableContext = (row, userId) => ({
   guildId: row.guild_id, channelId: 'craps-activity:' + row.instance_id, userId,
 });
@@ -32,6 +33,7 @@ function createRoom(games) {
         const round = games.crapsStatus(table);
         if (round) games.crapsRefundRound(round, context);
         removeRoll.run(rollKey(table));
+        removeRoll.run(shooterKey(table));
         removeFire.run(table.guildId, table.channelId);
         remove.run(row.instance_id);
       });
@@ -98,4 +100,4 @@ function createRoom(games) {
   };
 }
 
-module.exports = {createRoom, IDLE_MS};
+module.exports = {createRoom, IDLE_MS, shooterKey};

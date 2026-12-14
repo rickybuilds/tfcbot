@@ -16,9 +16,11 @@ function createPresence(room) {
   }
   return {
     prune,
-    players(table,now) {
+    players(table,now,tableId) {
       prune(now);
-      return [...(channels.get(JSON.stringify([table.guildId,table.channelId]))||[])].map(([id,person])=>({id,name:person.name}));
+      return [...(channels.get(JSON.stringify([table.guildId,table.channelId]))||[])]
+        .filter(([,person])=>tableId===undefined||person.tableId===tableId)
+        .map(([id,person])=>({id,name:person.name}));
     },
     visit({table,name}, body, now) {
       const area=areas.get(body?.game);
@@ -29,7 +31,7 @@ function createPresence(room) {
       if (!people) channels.set(key,people=new Map());
       const entry=body.game==='craps'&&typeof body.tableId==='string' ? room.get(table,body.tableId) : null;
       const slot=entry?.deadline>now ? entry.slot : null;
-      people.set(table.userId,{name,area,slot,until:now+IDLE_MS});
+      people.set(table.userId,{name,area,slot,tableId:slot?entry.id:undefined,until:now+IDLE_MS});
       return [...people].map(([id,person])=>({
         name:person.name, location:person.slot ? 'Craps · Table '+person.slot : person.area,
         you:id===table.userId,

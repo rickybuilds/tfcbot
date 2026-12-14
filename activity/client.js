@@ -159,11 +159,14 @@ function draw(){
       stack.setAttribute('aria-label',names.get(pick)+': '+stack.textContent+'. Turn '+(working?'off':'on'));
     }
   }
-  el('roll').disabled=!current?.active||pending;
+  el('roll').disabled=!current?.canRoll||pending;
+  el('pass-shooter').hidden=!current?.canPass;
+  el('pass-shooter').disabled=pending;
   el('craps-cancel').hidden=!current?.canCancel;
   el('craps-cancel').disabled=pending;
   if(!current)return;
-  el('phase').textContent=(current.point?'Point on · '+current.point:'Puck off · Come-out')+(current.shooter?' · You shoot':'');
+  el('phase').textContent=(current.point?'Point on · '+current.point:'Puck off · Come-out')+
+    (current.shooter?' · You shoot':current.shooterName?' · '+current.shooterName+' shoots':'');
   if(current.firePoints?.length)el('phase').textContent+=' · Fire: '+current.firePoints.join(', ');
   if(!rolling)showDice(current.dice);
   el('balance').textContent=current.balance.toLocaleString();el('bets').replaceChildren();
@@ -260,7 +263,7 @@ async function act(action,pick,fields={}){
     if(action==='roll'){
       lastSeenRoll=current.lastRoll?.eventId;
       showDice(current.dice);describeRoll(current.lastRoll);
-    }else el('notice').textContent={take:'Wager returned.',working:'Wager setting updated.',cancel:'Round cancelled. Wagers returned.'}[action]||chip+' pts added to '+names.get(pick)+'.';
+    }else el('notice').textContent={take:'Wager returned.',working:'Wager setting updated.',cancel:'Round cancelled. Wagers returned.','pass-shooter':'Dice passed.'}[action]||chip+' pts added to '+names.get(pick)+'.';
   }catch(e){
     if(animation)await animation;
     if(e.status===410)backToRoom(e.message);
@@ -268,6 +271,7 @@ async function act(action,pick,fields={}){
   }finally{pending=false;draw();await sync();}
 }
 el('roll').onclick=()=>act('roll');
+el('pass-shooter').onclick=()=>act('pass-shooter');
 el('craps-cancel').onclick=()=>{if(confirm('Cancel this round and return the wagers?'))void act('cancel');};
 draw();
 const otherGames=casinoGames(api, value=>{el('balance').textContent=value.toLocaleString();});

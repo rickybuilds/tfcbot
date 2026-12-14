@@ -5,7 +5,7 @@ const path = require('node:path');
 const {createHash, randomBytes} = require('node:crypto');
 const felt = require('../predictions/crapsFelt');
 const {options} = require('../predictions/crapsPanel');
-const {createRoom} = require('./room');
+const {createRoom, shooterKey, IDLE_MS} = require('./room');
 const {createPresence} = require('./presence');
 const blackjack = require('./blackjack');
 const duels = require('./duels');
@@ -13,10 +13,18 @@ const {recentGames} = require('./history');
 const wagers = new Map([['/roulette','roulette'],['/keno','keno'],['/baccarat','baccarat'],['/coinflip','coinflip']]);
 const SESSION_MS = 2 * 60 * 60 * 1000;
 
-function state(games, table) {
+function nextShooter(players, current) {
+  if (!players.some(player=>player.id!==current)) return null;
+  return players[(players.findIndex(player=>player.id===current)+1)%players.length].id;
+}
+
+function state(games, table, players = [], now = Date.now()) {
   const {round, bets} = felt.snapshot(games, table);
   const fire=round&&games.store.db.prepare('SELECT made_mask, started FROM point_craps_fire_hands WHERE guild_id=? AND channel_id=? AND active=1').get(table.guildId,table.channelId);
   const last = JSON.parse(games.store.metadata(felt.rollKey(table), 'null'));
+  const reserved=games.store.metadata(shooterKey(table));
+  const shooter=round?.shooter || (players.some(player=>player.id===reserved)?reserved:null);
+  const yours=shooter===table.userId;
   const payout = last && [
     ...(last.lineResults || []).filter(b => b.userId === table.userId).map(b => ({name: b.pick === 'dont' ? 'Don’t Pass' : 'Pass Line', amount: b.returned, stake: b.stake})),
     ...(last.placePayouts || []).filter(b => b.userId === table.userId).map(b => ({name: `Place ${b.number}`, amount: b.profit, stake: 0})),
@@ -24,7 +32,10 @@ function state(games, table) {
   ];
   return {
     revision: felt.revision(round), point: round?.point || 0, active: !!round,
-    shooter: round?.shooter === table.userId, dice: last?.dice || [],
+    shooter:yours, shooterName:players.find(player=>player.id===shooter)?.name ?? (shooter?'Another player':null),
+    canRoll:!!round&&(yours||now-round.updated_at>=IDLE_MS&&bets.some(b=>b.user_id===table.userId)),
+    canPass:yours&&!!nextShooter(players,shooter),
+    dice: last?.dice || [],
     lastRoll: last ? {eventId: last.eventId, dice: last.dice, sum: last.sum, outcome: last.outcome, payout} : null,
     balance: games.store.account(table.userId)?.balance ?? 1000,
     bets: bets.filter(b => b.user_id === table.userId).map(({kind, number, stake, working}) => ({kind, number, stake, working})),
@@ -34,8 +45,8 @@ function state(games, table) {
   };
 }
 
-function play(games, table, body) {
-  if (!/^[a-f0-9-]{36}$/.test(body.id) || !['roll', 'bet', 'take', 'working', 'cancel'].includes(body.action))
+function play(games, table, body, players = []) {
+  if (!/^[a-f0-9-]{36}$/.test(body.id) || !['roll', 'bet', 'take', 'working', 'cancel','pass-shooter'].includes(body.action))
     throw Error('Choose a valid table action.');
   const context = {operationKey: 'activity:' + table.userId + ':' + body.id, actorId: table.userId, now: Date.now()};
   const {action, pick, stake, revision, working} = body;
@@ -43,9 +54,26 @@ function play(games, table, body) {
     const round = games.crapsStatus(table);
     if (felt.revision(round) !== revision) throw Error('Craps table changed. Check the point and try again.');
     const args = {...table, stake, context: {...context, operationKey: context.operationKey + ':apply'}};
+    const reserved=games.store.metadata(shooterKey(table));
+    function assignShooter(userId) {
+      if(games.crapsStatus(table))games.crapsTakeover({...args,userId,context:{...args.context,operationKey:args.context.operationKey+':shooter'}});
+      games.store.setMetadata(shooterKey(table),userId);
+    }
     if (action === 'roll') {
       if (!round) throw Error('Craps table has no active round.');
-      return felt.roll(games, table, round.id, args.context);
+      const result=felt.roll(games, table, round.id, args.context);
+      if(result.outcome){
+        const next=nextShooter(players,table.userId);
+        if(next)assignShooter(next);
+        else games.store.setMetadata(shooterKey(table),table.userId);
+      }
+      return result;
+    }
+    if(action==='pass-shooter'){
+      if((round?.shooter||reserved)!==table.userId)throw Error('Only the shooter can pass the dice.');
+      const next=nextShooter(players,table.userId);
+      if(!next)throw Error('Craps needs another player at this table to pass the dice.');
+      return assignShooter(next);
     }
     if(action==='cancel')return games.crapsCancel(args);
     if(action==='take'||action==='working'){
@@ -62,7 +90,10 @@ function play(games, table, body) {
     if (!options.has(pick)) throw Error('Choose a valid wager.');
     const [kind, target, oddsNumber] = pick.split('_');
     const number = target ? Number(target) : null;
-    if (pick === 'pass' || pick === 'dont') return games.crapsJoin({...args, pick});
+    if (pick === 'pass' || pick === 'dont') {
+      const shooterId=players.some(player=>player.id===reserved)?reserved:table.userId;
+      return games.crapsJoin({...args, pick, shooterId});
+    }
     if (kind === 'place') return games.crapsPlace({...args, number});
     if (kind === 'odds') return games.crapsOdds({...args, target, number: oddsNumber ? Number(oddsNumber) : null});
     return games.crapsWager({...args, kind, number});
@@ -183,8 +214,9 @@ function start(games, onBlackjackChange = () => {}) {
       let entry = joining ? room.enter(session.table, body.slot, now)
         : room.get(session.table, playing ? String(body.tableId ?? '') : reading[1]);
       if (!entry) return json(410, {error:'This table closed after 10 minutes idle. Any unresolved stakes were returned.'});
-      if (playing) entry = room.play(entry, now, table => play(games, table, body));
-      json(200, {...state(games, entry.table), tableId:entry.id, slot:entry.slot, deadline:entry.deadline});
+      const players=presence.players(session.table,now,entry.id);
+      if (playing) entry = room.play(entry, now, table => play(games, table, body,players));
+      json(200, {...state(games, entry.table,players,now), tableId:entry.id, slot:entry.slot, deadline:entry.deadline});
     } catch (err) {
       if (url === '/session') console.warn('[craps activity] session setup failed', err.name);
       if (wagers.has(url)||url==='/duel'||url==='/blackjack') {

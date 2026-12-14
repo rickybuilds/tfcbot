@@ -324,6 +324,39 @@ test('Activity shares table state, isolates private bets and checks duplicate an
  assert.equal(store.assertAccounting(),true);
 });
 
+test('Activity rotates the dice after settled rounds and lets the shooter pass a live table',t=>{
+ const {games,store}=setup(t,[3,4,2,2,2,2]);
+ const {play,state}=require('../activity/server');
+ const {randomUUID}=require('node:crypto');
+ const players=['a','b','c'].map(id=>({id,name:id.toUpperCase()}));
+ const table=userId=>({guildId:'g',channelId:'c',userId});
+ const view=userId=>state(games,table(userId),players);
+ const act=(userId,action,fields={})=>play(games,table(userId),{
+  id:randomUUID(),action,revision:view(userId).revision,...fields,
+ },players);
+ act('a','bet',{pick:'pass',stake:10});
+ act('a','roll');
+ assert.equal(view('b').shooter,true);
+ assert.equal(view('b').canRoll,false);
+ act('a','bet',{pick:'pass',stake:10});
+ assert.equal(view('a').canRoll,false);
+ assert.equal(view('b').canRoll,true);
+ act('b','roll');
+ assert.equal(view('b').point,4);
+ assert.equal(view('b').shooter,true);
+ act('a','bet',{pick:'place_6',stake:10});
+ act('b','roll');
+ assert.equal(view('c').canPass,true);
+ assert.equal(view('a').bets[0].kind,'place');
+ assert.throws(()=>act('b','pass-shooter'),/Only the shooter/);
+ const staleRevision=view('c').revision;
+ act('c','pass-shooter');
+ assert.equal(view('a').canRoll,true);
+ assert.equal(view('a').bets[0].stake,10);
+ assert.throws(()=>act('c','roll',{revision:staleRevision}),/table changed/);
+ assert.equal(store.assertAccounting(),true);
+});
+
 test('Activity imports the active chat table and manages existing working wagers',t=>{
  const {games,store}=setup(t,[2,2]);
  const {createRoom}=require('../activity/room');

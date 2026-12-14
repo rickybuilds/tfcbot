@@ -58,12 +58,12 @@ class PointGames {
    return {stake:bet.stake};
   });
  }
- crapsJoin({guildId,channelId,userId,pick,stake,context:ctx}){
+ crapsJoin({guildId,channelId,userId,pick,stake,shooterId=userId,context:ctx}){
   pick=String(pick).toLowerCase();this.stake(stake,this.crapsMaxStake);if(!['pass','dont'].includes(pick))throw new Error('Choose pass or dont');
   return this.store.operation(ctx,`craps-join:${guildId}:${channelId}:${userId}:${pick}:${stake}`,()=>{
    this.checkPause();let round=this.crapsStatus({guildId,channelId});
    if(round?.state==='point')throw new Error('Craps betting is closed until the next round');
-   if(!round){const id=this.store.db.prepare("INSERT INTO point_craps_rounds (guild_id,channel_id,shooter,state,updated_at) VALUES (?,?,?,'open',?)").run(String(guildId),String(channelId),String(userId),ctx.now).lastInsertRowid;round=this.store.db.prepare('SELECT * FROM point_craps_rounds WHERE id=?').get(id);require('./crapsFire').ensure(this,round,true);}
+   if(!round){const id=this.store.db.prepare("INSERT INTO point_craps_rounds (guild_id,channel_id,shooter,state,updated_at) VALUES (?,?,?,'open',?)").run(String(guildId),String(channelId),String(shooterId),ctx.now).lastInsertRowid;round=this.store.db.prepare('SELECT * FROM point_craps_rounds WHERE id=?').get(id);require('./crapsFire').ensure(this,round,true);}
    if(this.store.db.prepare("SELECT 1 FROM point_craps_bets WHERE round_id=? AND user_id=? AND status='active'").get(round.id,String(userId)))throw new Error('Choose one bet per craps round');
    this.store.change(userId,-stake,ctx,{kind:'game_stake',entryKey:'stake',metadata:{game:'craps',roundId:round.id,pick}});
    this.store.db.prepare("INSERT INTO point_craps_bets VALUES (?,?,?,?,'active') ON CONFLICT(round_id,user_id) DO UPDATE SET pick=excluded.pick,stake=excluded.stake,status='active'").run(round.id,String(userId),pick,stake);return round;
@@ -91,7 +91,7 @@ class PointGames {
   return this.store.operation(ctx,`craps-takeover:${guildId}:${channelId}:${userId}`,()=>{
    const round=this.crapsStatus({guildId,channelId});
    if(!round)throw new Error('Craps table has no active round');
-   this.store.db.prepare('UPDATE point_craps_rounds SET shooter=? WHERE id=?').run(String(userId),round.id);
+   this.store.db.prepare('UPDATE point_craps_rounds SET shooter=?,roll_version=roll_version+1 WHERE id=?').run(String(userId),round.id);
    return {...round,shooter:String(userId)};
   });
  }

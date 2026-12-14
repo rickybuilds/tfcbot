@@ -6,12 +6,13 @@ function setup(t,number=()=>0){const db=new Database(":memory:");t.after(()=>db.
 const ctx=(id,now=1000,actorId="a")=>({operationKey:id,actorId,now});
 test('Casino presence deduplicates pop-outs, validates table locations and drops idle players',()=>{
  const {createPresence}=require('../activity/presence');
- const presence=createPresence({get:(table,id)=>table.channelId==='c'&&id==='table-1'?{slot:1,deadline:18000}:undefined});
+ const presence=createPresence({get:(table,id)=>table.channelId==='c'&&id==='table-1'?{id,slot:1,deadline:18000}:undefined});
  const user=(userId,name,channelId='c')=>({name,table:{guildId:'g',channelId,userId}});
  const a=user('a','Alex'), b=user('b','Bex');
  presence.visit(a,{game:'casino'},0);
  presence.visit(a,{game:'craps',tableId:'table-1'},1000);
  const roster=presence.visit(b,{game:'roulette'},2000);
+ assert.deepEqual(presence.players(a.table,2000,'table-1'),[{id:'a',name:'Alex'}]);
  assert.deepEqual(roster,[
   {name:'Bex',location:'Roulette',you:true},
   {name:'Alex',location:'Craps · Table 1',you:false},

@@ -22,10 +22,9 @@
 </section>
 <div id="table" hidden>
 <div class="table-nav"><button id="back">‹ Craps room</button><h2 id="table-title" tabindex="-1"></h2></div>
-<section class="rail"><strong id="phase"></strong><div id="dice" role="img" aria-label="Dice have not been rolled"></div></section>
+<section class="rail"><strong id="phase"></strong></section>
 <section class="tools">
   <div><small>Choose your chip</small><div id="chips"></div><label>Custom chip <input id="craps-chip" type="number" inputmode="numeric" min="1" max="1000" step="1" value="10" required></label></div>
-  <button id="roll" disabled>Roll dice</button>
 </section>
 <p id="notice" role="status">Opening your table…</p>
 <section class="felt craps-felt" aria-label="Craps betting felt">
@@ -37,6 +36,11 @@
   <section class="craps-center" aria-labelledby="craps-center-title">
     <h3 id="craps-center-title">Center bets</h3>
     <div id="craps-center-bets"></div>
+    <div class="craps-roll-area">
+      <div id="dice" role="img" aria-label="Dice have not been rolled"></div>
+      <button id="roll" disabled>Roll dice</button>
+      <button id="pass-shooter" hidden>Give up roll</button>
+    </div>
   </section>
 </section>
 <section class="wagers"><h2>Your wagers</h2><ul id="bets"></ul><button id="craps-cancel" hidden>Cancel round and refund wagers</button></section></div>
