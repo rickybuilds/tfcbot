@@ -163,9 +163,12 @@ body{padding:var(--casino-safe-top) var(--casino-safe-right) var(--casino-safe-b
 .craps-felt {
   display: grid;
   grid-template-columns: minmax(0, 2.5fr) minmax(200px, 1fr);
-  gap: 14px;
+  gap: 10px;
+  padding: clamp(8px, 1.5vw, 15px);
 }
-.craps-puck-rest { min-height: 32px; margin-bottom: 5px; }
+#table .rail { min-height: 0; padding-block: 5px; }
+.craps-puck-rest { min-height: 0; margin-bottom: 4px; }
+.craps-puck-rest:empty { display: none; }
 .craps-puck {
   display: inline-grid;
   place-items: center;
@@ -181,7 +184,8 @@ body{padding:var(--casino-safe-top) var(--casino-safe-right) var(--casino-safe-b
 .craps-point .craps-puck { position: absolute; inset: 3px auto auto 3px; z-index: 1; pointer-events: none; }
 #craps-numbers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
 .craps-number { min-width: 0; display: grid; align-content: start; gap: 3px; }
-#craps-lines { display: grid; gap: 4px; margin-top: 8px; }
+#craps-lines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-top: 5px; }
+.craps-field { grid-column: 1 / -1; }
 .craps-spot {
   position: relative;
   min-width: 0;
@@ -194,18 +198,19 @@ body{padding:var(--casino-safe-top) var(--casino-safe-right) var(--casino-safe-b
 .craps-spot[hidden], .craps-stack[hidden] { display: none; }
 .craps-felt .craps-target {
   width: 100%;
-  min-height: 48px;
-  padding: 5px 2px;
+  min-height: 44px;
+  padding: 3px 2px;
   border: 0;
   border-radius: 4px;
   color: #fff3d0;
   text-align: center;
   text-transform: none;
-  font: 700 clamp(12px, 1.8vw, 16px) Georgia, serif;
+  font: 700 clamp(12px, 1.55vw, 15px)/1.1 Georgia, serif;
 }
 .craps-felt div.craps-target { min-height: 0; }
-.craps-felt .craps-target small { font: 500 11px/1.25 "Segoe UI", sans-serif; margin: 3px 0 0; color: #ffe19c; }
-.craps-point .craps-target { min-height: 74px; padding-top: 22px; font-size: 25px; }
+.craps-felt .craps-target small { font: 500 11px/1.18 "Segoe UI", sans-serif; margin: 2px 0 0; color: #ffe19c; }
+.craps-felt .craps-point .craps-target { min-height: 54px; font-size: 21px; }
+.craps-point:has(.craps-puck) .craps-target { padding-top: 28px; }
 .craps-felt .craps-stack {
   justify-self: center;
   max-width: 100%;
@@ -225,11 +230,11 @@ body{padding:var(--casino-safe-top) var(--casino-safe-right) var(--casino-safe-b
 .craps-felt button.craps-stack:hover { background: #fff0cb; }
 .craps-felt .craps-stack[aria-pressed="false"] { background: #e4e3d5; border-color: #667269; }
 .craps-center { display:flex; flex-direction:column; padding: 8px; border: 1px solid #f0c976; border-radius: 10px; }
-.craps-roll-area{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:auto;padding:18px 4px 4px}
-.craps-roll-area #dice{margin-bottom:4px}
+.craps-roll-area{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:auto;padding:10px 4px 2px}
+.craps-roll-area .die{width:clamp(36px,6vw,48px)}
 .craps-felt .craps-roll-area button{font:700 15px/1.2 "Segoe UI",sans-serif;text-transform:none;border-radius:7px;min-height:44px;width:min(100%,170px)}
 .craps-felt .craps-roll-area #roll{background:#f3cc79;color:#182b20;border-color:#b08134}
-.craps-center h3 { margin: 0 0 8px; text-align: center; color: #ffe19c; }
+.craps-center h3 { margin: 0 0 5px; text-align: center; color: #ffe19c; }
 #craps-center-bets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
 #craps-center-bets .wide { grid-column: 1 / -1; }
 #craps-center-bets .one-roll { background: #782b29; }
