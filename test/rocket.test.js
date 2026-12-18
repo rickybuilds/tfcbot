@@ -62,7 +62,7 @@ test('restart settles offline auto below crash, loses ties, and rejects late cas
 test('validates wagers, launch cutoff, pause and history length',t=>{
  const {rocket,a,store,bet}=setup(t,100000000);
  assert.throws(()=>rocket.visit(a,bet(100),1100),/Choose/);
- assert.throws(()=>rocket.visit(a,{...bet(),stake:101},1200),/Stake/);
+ assert.throws(()=>rocket.visit(a,{...bet(),stake:1001},1200),/Stake/);
  store.setMetadata('paused',1);
  assert.throws(()=>rocket.visit(a,bet(),1300),/paused/);
  store.setMetadata('paused',0);
@@ -77,10 +77,10 @@ test('validates wagers, launch cutoff, pause and history length',t=>{
 });
 test('surviving the ceiling pays once even without a manual cash-out',t=>{
  const {rocket,a,bet,store}=setup(t,1);
- rocket.visit(a,bet(),1200);
+ rocket.visit(a,{...bet(),stake:1000},1200);
  rocket.tick(65000);
  const view=rocket.visit(a,null,65001);
  assert.equal(view.phase,'landed');
- assert.equal(view.balance,10900);
+ assert.equal(view.balance,100000);
  assert.equal(store.assertAccounting(),true);
 });

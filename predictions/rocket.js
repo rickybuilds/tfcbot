@@ -122,7 +122,7 @@ function createRocket(games) {
             if (phase !== "betting" || bet)
               throw Error("Rocket betting is closed or you already joined.");
             games.checkPause();
-            games.stake(stake);
+            games.stake(stake, games.rocketMaxStake);
             if (
               auto != null &&
               (!Number.isInteger(auto) || auto < 101 || auto > ceiling)

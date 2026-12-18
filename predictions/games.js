@@ -5,7 +5,7 @@ const kenoRules=require('./kenoRules');
 class PointGames {
  constructor(store,{randomInt=crypto.randomInt,maxStake=100}={}){
   if(!Number.isSafeInteger(maxStake)||maxStake<1)throw new Error("Invalid games configuration");
-  this.store=store;this.randomInt=randomInt;this.maxStake=maxStake;this.crapsMaxStake=1000;this.rouletteMaxStake=500;
+  this.store=store;this.randomInt=randomInt;this.maxStake=maxStake;this.crapsMaxStake=1000;this.rouletteMaxStake=500;this.rocketMaxStake=1000;
   store.db.exec(`CREATE TABLE IF NOT EXISTS point_game_duels (id TEXT PRIMARY KEY,guild_id TEXT NOT NULL,challenger TEXT NOT NULL,opponent TEXT NOT NULL,stake INTEGER NOT NULL,expires_at INTEGER NOT NULL,status TEXT NOT NULL);`);
  }
  stake(n,limit=this.maxStake){if(!Number.isSafeInteger(n)||n<1||n>limit)throw new Error(`Stake must be a whole number from 1 to ${limit}`);}

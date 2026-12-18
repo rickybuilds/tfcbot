@@ -363,11 +363,11 @@ async function selectGame(game){
 }
 for(const button of gameButtons)button.onclick=()=>void selectGame(button.dataset.game);
 async function connect(){
-  const {clientId,maxStake,rouletteMaxStake}=await startupStep('load the casino settings',()=>api('config'));
+  const {clientId,maxStake,rouletteMaxStake,rocketMaxStake}=await startupStep('load the casino settings',()=>api('config'));
   otherGames.setLimit(maxStake,rouletteMaxStake);
   sideGames.setLimit(maxStake);
   arcade.limit(maxStake);
-  rocket.limit(maxStake);
+  rocket.limit(rocketMaxStake);
   const sdk=await startupStep('connect to Discord',async()=>{
     const client=new DiscordSDK(clientId);
     await client.ready();
