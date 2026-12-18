@@ -383,6 +383,10 @@ registry.set("pred", (message, args) => predictions.handleAdminCommand(message, 
 require("./predictions/bank").register(registry,predictions);
 require("./predictions/refund").register(registry,predictions);
 require("./predictions/loan").register(registry,predictions);
+const handleTranslation = require("./services/translation").createHandler();
+client.on("interactionCreate", interaction => {
+  handleTranslation(interaction).catch(() => console.warn("[translation] interaction failed"));
+});
 if (config.pointGamesEnabled) {
   const { PointGames } = require("./predictions/games");
   const handlePointGameInteraction = require("./predictions/gameCommands").register(registry, new PointGames(predictions.store), { casinoChannelId: config.channels.casino, adminRoleId: config.roles.admin });

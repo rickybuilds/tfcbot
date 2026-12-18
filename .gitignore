@@ -196,3 +196,6 @@ parser/upstream/test/__snapshots__/parser-events.test.ts.snap
 !activity/package.json
 !activity/package-lock.json
 /activity/dist/
+
+!/scripts/register-translation.js
+!/test/translation.test.js

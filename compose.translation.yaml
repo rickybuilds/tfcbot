@@ -1,0 +1,35 @@
+name: libretranslate
+services:
+  libretranslate:
+    image: libretranslate/libretranslate:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5000:5000"
+    environment:
+      LT_LOAD_ONLY: en,es,pt,fr
+      LT_THREADS: "1"
+      ARGOS_COMPUTE_TYPE: "int8"
+      ARGOS_INTRA_THREADS: "1"
+      ARGOS_INTER_THREADS: "1"
+      ARGOS_BATCH_SIZE: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    volumes:
+      - libretranslate_models:/home/libretranslate/.local
+    cpus: 0.35
+    mem_limit: 600m
+    memswap_limit: 600m
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "./venv/bin/python", "scripts/healthcheck.py"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 5m
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  libretranslate_models:

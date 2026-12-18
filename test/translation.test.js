@@ -1,0 +1,151 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { setTimeout: wait } = require("node:timers/promises");
+const { createHandler, name } = require("../services/translation");
+const guild = "123456789012345678";
+const response = data => ({ ok: true, json: async () => data });
+
+function fixture(options = {}, api, clock) {
+  const calls = [];
+  const handler = createHandler({
+    TRANSLATION_ENABLED: "true", TRANSLATION_GUILD_ID: guild,
+    TRANSLATION_CACHE_TTL_HOURS: "0", ...options,
+  }, async (url, init) => {
+    calls.push([url, JSON.parse(init.body)]);
+    if (api) return api(url, init);
+    if (JSON.parse(init.body).target === "pt") return response({ translatedText: "Olá" });
+    return response(url.endsWith("/detect") ? [{ language: "es" }] :
+      { translatedText: "Hello @everyone" });
+  }, clock, ":memory:");
+  async function run(content = "Hola", id = "a", extra = {}) {
+    let deferred = false, reply;
+    await handler({
+      commandName: name, isMessageContextMenuCommand: () => true,
+      user: { id }, guildId: guild, targetMessage: { content },
+      async deferReply({ flags }) { assert.equal(flags, 64); deferred = true; },
+      async editReply(payload) {
+        assert.ok(deferred);
+        assert.deepEqual(payload.allowedMentions.parse, []);
+        reply = payload;
+      },
+      ...extra,
+    });
+    return reply;
+  }
+  return { run, calls };
+}
+
+test("detects Spanish, strips metadata and privately translates with mentions suppressed", async () => {
+  const { calls, run } = fixture();
+  const embed = (await run("Hola <@123456789012345678> @someone")).embeds[0].toJSON();
+  assert.equal(embed.title, "Spanish → English");
+  assert.equal(embed.description, "Hello @\u200beveryone");
+  assert.deepEqual(calls, [
+    ["http://127.0.0.1:5000/detect", { q: "Hola" }],
+    ["http://127.0.0.1:5000/translate", { q: "Hola", source: "es", target: "pt", format: "text" }],
+    ["http://127.0.0.1:5000/translate", { q: "Olá", source: "pt", target: "en", format: "text" }],
+  ]);
+});
+
+for (const [language, expected] of [["en", /already/], ["de", /Only/]]) {
+  test("detection only for " + language, async () => {
+    const f = fixture({}, () => response([{ language }]));
+    assert.match((await f.run()).content, expected);
+    assert.equal(f.calls.length, 1);
+  });
+}
+
+test("cache serves hits and expires entries before cleanup", async () => {
+  const f = fixture({ TRANSLATION_CACHE_TTL_HOURS: "1" });
+  await f.run();
+  assert.ok((await f.run("Hola", "b")).embeds);
+  assert.equal(f.calls.length, 3);
+  const cache = require("../lib/translationCache")(":memory:", 0, 1);
+  await cache.put("x", { language: "es", text: "hello" });
+  assert.equal(await cache.get("x"), undefined);
+  await cache.cleanup();
+  await cache.close();
+});
+
+test("coalesces duplicates, caps active jobs and rejects overflow", async () => {
+  const gate = Promise.withResolvers();
+  let active = 0, peak = 0;
+  const f = fixture({ TRANSLATION_MAX_CONCURRENT: "2", TRANSLATION_MAX_QUEUE_SIZE: "1" }, async () => {
+    peak = Math.max(peak, ++active);
+    await gate.promise;
+    active--;
+    return response([{ language: "en" }]);
+  });
+  const jobs = ["a","a","b","c"].map((q,i) => f.run(q, String(i)));
+  assert.match((await f.run("d")).content, /busy/);
+  assert.equal(f.calls.length, 2);
+  gate.resolve();
+  for (const result of await Promise.all(jobs)) assert.match(result.content, /already/);
+  assert.equal(peak, 2);
+  assert.equal(f.calls.length, 3);
+});
+
+test("rolling cooldown, minute and day windows", async () => {
+  let time = 0;
+  const { run } = fixture({ TRANSLATION_MAX_PER_MINUTE: "2", TRANSLATION_MAX_PER_DAY: "3" }, undefined, () => time);
+  await run();
+  assert.match((await run()).content, /wait/);
+  time = 5000;
+  await run();
+  time = 10000;
+  assert.match((await run()).content, /minute/);
+  time = 60000;
+  assert.ok((await run()).embeds);
+  time = 120000;
+  assert.match((await run()).content, /daily/);
+  time = 86400000;
+  assert.ok((await run()).embeds);
+});
+
+test("global limit spans users", async () => {
+  const f = fixture({ TRANSLATION_GLOBAL_MAX_PER_MINUTE: "1" });
+  await f.run();
+  assert.match((await f.run("otro", "b")).content, /busy/);
+});
+
+test("disabled, restricted, empty, attachments and long inputs never call API", async () => {
+  for (const options of [{ TRANSLATION_ENABLED: "false" }, { TRANSLATION_ROLE_IDS: guild }, { TRANSLATION_CHANNEL_IDS: guild }]) {
+    const f = fixture(options);
+    assert.match((await f.run()).content, /disabled|not available/);
+    assert.equal(f.calls.length, 0);
+  }
+  const f = fixture();
+  for (const q of ["", "  ", "x".repeat(2001)]) {
+    assert.match((await f.run(q, "a", { targetMessage: { content: q, attachments: [{}] } })).content, /choose/);
+  }
+  assert.equal(f.calls.length, 0);
+});
+
+test("timeouts, outages and invalid payloads return generic errors", async () => {
+  for (const api of [
+    (_, { signal }) => wait(100, null, { signal }),
+    () => { throw Error("private"); },
+    () => ({ ok: false }),
+    () => response([]),
+    url => response(url.endsWith("/detect") ? [{ language: "fr" }] : {}),
+  ]) {
+    const f = fixture({ TRANSLATION_TIMEOUT_MS: "5" }, api);
+    assert.equal((await f.run()).content, "Translation is temporarily unavailable. Please try again later.");
+  }
+});
+
+for (const language of ["pt", "fr"]) {
+  test("direct English translation from " + language, async () => {
+    const f = fixture({}, url => response(url.endsWith("/detect") ? [{ language }] : { translatedText: "Hello" }));
+    assert.equal((await f.run()).embeds[0].toJSON().description, "Hello");
+    assert.equal(f.calls.length, 2);
+    assert.equal(f.calls[1][1].source, language);
+    assert.equal(f.calls[1][1].target, "en");
+  });
+}
+
+test("invalid Spanish intermediate stops before the English step", async () => {
+  const f = fixture({}, url => response(url.endsWith("/detect") ? [{ language: "es" }] : { translatedText: "" }));
+  assert.match((await f.run()).content, /unavailable/);
+  assert.equal(f.calls.length, 2);
+});
