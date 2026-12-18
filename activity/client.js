@@ -1,3 +1,4 @@
+import {decorateCasino} from './marquee';
 import {DiscordSDK} from '@discord/embedded-app-sdk';
 import {casinoGames} from './casinoGames';
 import {setupSideGames} from './sideGames';
@@ -284,13 +285,14 @@ const rocket=setupRocket(api);
 import {setupArcade} from './arcade';
 const arcade=setupArcade(api);
 const gameButtons=[...el('casino-games').querySelectorAll('button')];
+decorateCasino(gameButtons);
 let checkingPresence=false, lastRoster;
 async function syncPresence(){
   if(checkingPresence||!session)return;
   checkingPresence=true;
   try{
     const {players,incomingDuels}=await api('presence',{game:activeGame,tableId:activeGame==='craps'?tableId:null});
-    el('casino-games').querySelector('[data-game=duel]').textContent=incomingDuels?'Duels ('+incomingDuels+')':'Duels';
+    el('casino-games').querySelector('[data-game=duel] span').textContent=incomingDuels?'Duels ('+incomingDuels+')':'Duels';
     const roster=JSON.stringify(players);
     if(roster===lastRoster)return;
     lastRoster=roster;
