@@ -3,6 +3,7 @@
 <nav id="casino-games" aria-label="Casino games" hidden>
   <button data-game="casino">Lobby</button><button data-game="craps">Craps</button><button data-game="blackjack">Blackjack</button><button data-game="roulette">Roulette</button><button data-game="keno">Keno</button>
   <button data-game="baccarat">Baccarat</button><button data-game="coinflip">Coin Flip</button><button data-game="duel">Duels</button>
+  <button data-game="rocket">Rocket</button>
 </nav>
 <details id="presence" hidden open>
   <summary id="presence-count">Players here</summary>
@@ -154,6 +155,23 @@
   </div>
   <p id="duel-status" role="status">Challenge another player in this Casino.</p>
   <ul id="duel-challenges"></ul>
+</section>
+<section id="rocket" class="casino-game" hidden>
+  <h2>Rocket</h2>
+  <div id="flight-history" aria-label="Last 20 flights"></div>
+  <div class="flight">
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <div><strong id="flight-rate"></strong><span id="flight-phase">Connecting…</span></div>
+  </div>
+  <form id="flight-form" class="casino-controls">
+    <label>Stake (pts)<input id="flight-stake" type="number" min="1" value="10" required></label>
+    <label>Auto cash-out (×)<input id="flight-auto" type="number" placeholder="Off" min="1.01" max="100" step="0.01"></label>
+    <button id="flight-action" disabled>Place bet</button>
+  </form>
+  <p role="status" id="flight-status"></p>
+  <h3>Players aboard</h3>
+  <ul id="flight-players"></ul>
+  <small>Cash out before the crash. Server receipt time counts. Ties lose. Auto cash-out works offline. Surviving flights pay at 100×. Returns round down to whole points.</small>
 </section>
 <details id="casino-history" hidden>
   <summary>Last 20 games</summary>

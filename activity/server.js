@@ -116,6 +116,7 @@ function start(games, onBlackjackChange = () => {}) {
   }
   const grants = new Map(), sessions = new Map();
   const room = createRoom(games);
+  const rocket = require('../predictions/rocket').createRocket(games);
   const presence = createPresence(room);
   const style = asset('style.css');
   const version = data => createHash('sha256').update(data).digest('hex').slice(0, 16);
@@ -174,6 +175,15 @@ function start(games, onBlackjackChange = () => {}) {
       }
       const session = sessions.get((req.headers.authorization || '').replace(/^Bearer /, ''));
       if (!session || session.until <= Date.now()) return json(401, {error:'Launch the Activity from a casino command to sign in again.'});
+      if (url === '/rocket' && ['GET','POST'].includes(req.method)) {
+        const body = req.method === 'POST' ? await readBody(req) : null;
+        try { return json(200, rocket.visit(session, body)); }
+        catch (error) {
+          const safe = /^(Rocket |Choose |Stake must|Insufficient funds|Point games are paused)/.test(error.message);
+          if (!safe) console.error('[rocket]', error);
+          return json(400, {error:safe ? error.message : 'Unable to update Rocket.'});
+        }
+      }
       const solo = arcadeRoutes.get(url);
       if (solo && req.method === 'GET') {
         const user = session.table.userId;
@@ -240,6 +250,8 @@ function start(games, onBlackjackChange = () => {}) {
   });
   server.listen(Number(port), '127.0.0.1');
   const expire = () => {
+    try { rocket.tick(); }
+    catch (error) { console.error('[rocket] settlement failed', error); }
     try { room.expire(Date.now()); }
     catch (error) { console.error('[craps activity] idle close failed', error); }
   };

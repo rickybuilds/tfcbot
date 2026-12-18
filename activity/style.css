@@ -264,3 +264,21 @@ body{padding:var(--casino-safe-top) var(--casino-safe-right) var(--casino-safe-b
 .pockets span{padding:7px 0;background:#763633;border-radius:5px}
 .pockets span:nth-child(n+3):nth-child(-n+7){background:#785728}
 .pockets span.landed{background:#ffd276;color:#142b28}
+
+#flight-history{display:flex;gap:6px;overflow-x:auto;min-height:34px;margin-bottom:8px}
+#flight-history span{font:bold 13px monospace;background:#192e39;color:#85e3ef;border-radius:16px;padding:6px 10px}
+#flight-history .low{color:#ff9e88;background:#432831}
+#rocket .safe{color:#80edb7}
+.flight{position:relative;overflow:hidden;height:clamp(210px,40vw,360px);background:radial-gradient(ellipse at 15% 125%,#16697a,transparent 56%),radial-gradient(ellipse at 95% 10%,#31285e,transparent 64%),#081423;border-radius:18px;border:1px solid #436370}
+#sky,.flight>div{position:absolute;inset:0;width:100%;height:100%}
+.flight>div{display:flex;flex-direction:column;align-items:center;justify-content:center;text-shadow:0 2px 14px #03101e}
+#flight-rate{font:bold clamp(42px,10vw,90px)/1.1 system-ui;font-variant-numeric:tabular-nums;letter-spacing:-.05em}
+#flight-phase{color:#aee4ec;font-weight:bold;letter-spacing:.12em;text-transform:uppercase;font-size:12px}
+#flight-form label{flex:1}
+#flight-form input{width:100%;min-width:90px}
+#rocket #flight-action{flex:2;min-width:175px;min-height:48px;font-weight:bold;background:#ffd277;color:#122527}
+#rocket #flight-action:disabled{background:#284043;color:#daeceb}
+#flight-players li{padding:10px;border-bottom:1px solid #304844;font-variant-numeric:tabular-nums}
+#flight-players strong{overflow-wrap:anywhere}
+#flight-players span{flex-shrink:0}
+#flight-status{color:#ffe0a0}

@@ -279,6 +279,8 @@ el('craps-cancel').onclick=()=>{if(confirm('Cancel this round and return the wag
 draw();
 const otherGames=casinoGames(api, value=>{el('balance').textContent=value.toLocaleString();});
 const sideGames=setupSideGames(api,value=>{el('balance').textContent=value.toLocaleString();});
+import {setupRocket} from './rocket';
+const rocket=setupRocket(api);
 import {setupArcade} from './arcade';
 const arcade=setupArcade(api);
 const gameButtons=[...el('casino-games').querySelectorAll('button')];
@@ -342,7 +344,8 @@ async function selectGame(game){
     el('casino-history-status').textContent = '';
   }
   activeGame=game;
-  el('casino-history').hidden = game === 'casino';
+  el('casino-history').hidden = game === 'casino'||game === 'rocket';
+  rocket.select(game);
   void refreshHistory();
   generation++;
   el('room').hidden=game!=='craps'||!!tableId;
@@ -362,6 +365,7 @@ async function connect(){
   otherGames.setLimit(maxStake,rouletteMaxStake);
   sideGames.setLimit(maxStake);
   arcade.limit(maxStake);
+  rocket.limit(maxStake);
   const sdk=await startupStep('connect to Discord',async()=>{
     const client=new DiscordSDK(clientId);
     await client.ready();

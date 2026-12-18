@@ -2,7 +2,7 @@
 const IDLE_MS = 20000;
 const areas = new Map([
   ...Object.entries(require('../predictions/arcadeRules').names),
-  ['casino','Lobby'], ['craps','Craps room'], ['blackjack','Blackjack'],
+  ['rocket','Rocket'], ['casino','Lobby'], ['craps','Craps room'], ['blackjack','Blackjack'],
   ['roulette','Roulette'], ['keno','Keno'],
   ['coinflip','Coin Flip'], ['baccarat','Baccarat'], ['duel','Duels'],
 ]);
