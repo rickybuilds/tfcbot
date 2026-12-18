@@ -53,7 +53,8 @@ function workingNow(wager, point){
 }
 
 function spot(parent, pick, label, payout, canBet=state=>state.active, displayOnly=false){
-  names.set(pick,label);
+  const numbered=pick.match(/^(?:odds_)?(?:dontcome|come|lay)_(\d+)$/);
+  names.set(pick,numbered?label+' '+numbered[1]:label);
   const box=document.createElement('div');
   box.className='craps-spot';
   const target=document.createElement(displayOnly?'div':'button');

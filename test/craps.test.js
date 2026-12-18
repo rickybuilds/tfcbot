@@ -231,9 +231,9 @@ test('pass and dont odds use the correct payout ratios for all six points',t=>{
  for(const [point,dice,passProfit,dontProfit] of [[4,[2,2],120,30],[5,[2,3],90,40],[6,[3,3],72,50],[8,[4,4],72,50],[9,[4,5],90,40],[10,[4,6],120,30]]){
   for(const [pick,winDice,profit] of [['pass',dice,passProfit],['dont',[3,4],dontProfit]]){
    const {games,store}=setup(t,[...dice,...winDice]),b={guildId:'g',channelId:'c',userId:'a'},tag=pick+point;
-   const r=games.crapsJoin({...b,pick,stake:1,context:ctx('join'+tag)});games.crapsRoll({...b,roundId:r.id,context:ctx('point'+tag)});
+   const r=games.crapsJoin({...b,pick,stake:2,context:ctx('join'+tag)});games.crapsRoll({...b,roundId:r.id,context:ctx('point'+tag)});
    games.crapsOdds({...b,target:pick,stake:60,context:ctx('odds'+tag)});games.crapsRoll({...b,roundId:r.id,context:ctx('settle'+tag)});
-   assert.equal(store.account('a').balance,1001+profit,tag);assert.equal(store.assertAccounting(),true);
+   assert.equal(store.account('a').balance,1002+profit,tag);assert.equal(store.assertAccounting(),true);
   }
  }
 });
@@ -441,4 +441,37 @@ test('Activity places, refunds and settles Any Seven at four to one', t => {
  assert.equal(state(games,table).balance,1140);
  assert.equal(state(games,table).bets.length,0);
  assert.equal(store.assertAccounting(),true);
+});
+
+test('odds are capped at 30 times the matching base wager',t=>{
+ for(const target of ['pass','dont','come','dontcome']){
+  const {games,store}=setup(t,[2,3,3,3]);
+  const b={guildId:'g',channelId:'c',userId:'a'};
+  const travel=target.endsWith('come');
+  const r=games.crapsJoin({...b,pick:travel?'pass':target,stake:travel?40:1,context:ctx('join')});
+  games.crapsRoll({...b,roundId:r.id,context:ctx('point')});
+  if(travel){
+   games.crapsWager({...b,kind:target,stake:1,context:ctx('travel')});
+   games.crapsRoll({...b,roundId:r.id,context:ctx('six')});
+  }
+  const odds={...b,target,number:travel?6:null};
+  const balance=store.account('a').balance;
+  assert.throws(()=>games.crapsOdds({...odds,stake:31,context:ctx('over')}),/30×/);
+  assert.equal(store.account('a').balance,balance);
+  games.crapsOdds({...odds,stake:30,context:ctx('max')});
+  assert.throws(()=>games.crapsOdds({...odds,stake:1,context:ctx('extra')}),/already exist/);
+  assert.equal(store.account('a').balance,balance-30);
+ }
+});
+
+test('taking down the Dont Come bar leaves a traveled six in place',t=>{
+ const {games}=setup(t,[2,3,3,3]);
+ const b={guildId:'g',channelId:'c',userId:'a'};
+ const r=games.crapsJoin({...b,pick:'pass',stake:10,context:ctx('join')});
+ games.crapsRoll({...b,roundId:r.id,context:ctx('point')});
+ games.crapsWager({...b,kind:'dontcome',stake:5,context:ctx('first')});
+ games.crapsRoll({...b,roundId:r.id,context:ctx('six')});
+ games.crapsWager({...b,kind:'dontcome',stake:10,context:ctx('bar')});
+ assert.equal(games.crapsTakeWager({...b,kind:'dontcome',number:null,context:ctx('take-bar')}).stake,10);
+ assert.equal(games.crapsTakeWager({...b,kind:'dontcome',number:6,context:ctx('take-six')}).stake,5);
 });
