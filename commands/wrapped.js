@@ -28,6 +28,14 @@ const command = new SlashCommandBuilder()
 
 async function handle(i) {
   if (!i.isChatInputCommand() || i.commandName !== command.name) return;
+  if (
+    process.env.WRAPPED_RELEASE !== "approved" ||
+    Date.now() < Date.parse("2027-01-01T00:00:00-05:00")
+  )
+    return i.reply({
+      content: "Wrapped is not open yet.",
+      flags: MessageFlags.Ephemeral,
+    });
   const id = i.options.getBoolean("community")
     ? "community"
     : (i.options.getUser("player") || i.user).id;
@@ -40,7 +48,7 @@ async function handle(i) {
     );
     const signal = AbortSignal.timeout(8000);
     const fetchFile = async (path, type) => {
-      const r = await fetch(new URL("/wrapped-data/" + path, base), {
+      const r = await fetch(new URL("/api/wrapped/" + path, base), {
         signal,
         redirect: "error",
       });
@@ -50,12 +58,13 @@ async function handle(i) {
     };
     const year = String(
       i.options.getInteger("year") ||
-        (await (await fetchFile("years.json", "json")).json())[0],
+        (await (await fetchFile("years.json?id=" + id, "json")).json())
+          .years[0],
     );
     if (!/^\d{4}$/.test(year)) throw Error("Invalid archive");
     const image = await fetchFile(year + "/" + id + ".png", "image/png");
     const attachment = Buffer.from(await image.arrayBuffer());
-    const story = new URL("/wrapped.html", base);
+    const story = new URL("/v3/wrapped.html", base);
     story.search = new URLSearchParams({ year, id });
     await i.editReply({
       content: "**NoName PUGs • Wrapped " + year + "**",
