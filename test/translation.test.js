@@ -5,8 +5,8 @@ const { createHandler, name } = require("../services/translation");
 const guild = "123456789012345678";
 const response = data => ({ ok: true, json: async () => data });
 
-function fixture(options = {}, api, clock) {
-  const calls = [];
+function fixture(options = {}, api, clock, acquire = async () => () => {}) {
+  const calls = [], replies = [];
   const handler = createHandler({
     TRANSLATION_ENABLED: "true", TRANSLATION_GUILD_ID: guild,
     TRANSLATION_CACHE_TTL_HOURS: "0", ...options,
@@ -16,7 +16,7 @@ function fixture(options = {}, api, clock) {
     if (JSON.parse(init.body).target === "pt") return response({ translatedText: "Olá" });
     return response(url.endsWith("/detect") ? [{ language: "es" }] :
       { translatedText: "Hello @everyone" });
-  }, clock, ":memory:");
+  }, clock, ":memory:", acquire);
   async function run(content = "Hola", id = "a", extra = {}) {
     let deferred = false, reply;
     await handler({
@@ -26,13 +26,14 @@ function fixture(options = {}, api, clock) {
       async editReply(payload) {
         assert.ok(deferred);
         assert.deepEqual(payload.allowedMentions.parse, []);
+        replies.push(payload);
         reply = payload;
       },
       ...extra,
     });
     return reply;
   }
-  return { run, calls };
+  return { run, calls, replies };
 }
 
 test("detects Spanish, strips metadata and privately translates with mentions suppressed", async () => {
@@ -179,3 +180,67 @@ for (const language of ["fr", "pt"]) {
     assert.deepEqual(f.calls.slice(1).map(([, b]) => [b.source, b.target]), [[language, "en"], ["en", "es"]]);
   });
 }
+
+test("cold miss shows private loading, waits for admission and releases after both Spanish steps", async () => {
+  let start, released;
+  const f = fixture({}, undefined, undefined, () => new Promise(resolve => {
+    start = () => resolve(ok => { released = ok; });
+  }));
+  const request = f.run();
+  await wait(0);
+  assert.match(f.replies[0].content, /Preparing/);
+  assert.equal(f.calls.length, 0);
+  start();
+  assert.equal((await request).content, null);
+  assert.equal(f.calls.length, 3);
+  assert.equal(released, true);
+});
+
+test("cached results never contact the supervisor even during analysis", async () => {
+  let leases = 0;
+  const f = fixture({ TRANSLATION_CACHE_TTL_HOURS: "1" }, undefined, undefined, async () => {
+    if (++leases > 1) throw new Error("HLTV");
+    return () => {};
+  });
+  await f.run();
+  const cached = await f.run("Hola", "b");
+  assert.ok(cached.embeds);
+  assert.equal(leases, 1);
+  assert.equal(f.replies.length, 3);
+  assert.match((await f.run("Otro", "c")).content, /unavailable/);
+  assert.equal(f.calls.length, 3);
+});
+
+test("lost service releases lease as incomplete and never reveals internals", async () => {
+  let completed;
+  const f = fixture({}, () => { throw Error("internal"); }, undefined,
+    async () => ok => { completed = ok; });
+  assert.match((await f.run()).content, /unavailable/);
+  assert.equal(completed, false);
+});
+
+test("lease protocol handles split readiness, denial and startup timeout without message data", async t => {
+  const net = require("node:net");
+  const { acquire } = require("../lib/translationLease");
+  const received = [];
+  const server = net.createServer(socket => {
+    socket.on("error", () => {});
+    const index = received.push("") - 1;
+    socket.on("data", data => {
+      received[index] += data;
+      if (received[index] !== "acquire\n") return;
+      if (index === 0) {
+        socket.write("rea");
+        setImmediate(() => socket.write("dy\n"));
+      } else if (index === 1) socket.end("busy\n");
+    });
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const connect = () => net.createConnection(server.address().port, "127.0.0.1");
+  const release = await acquire(1000, connect);
+  release(true);
+  await assert.rejects(acquire(1000, connect));
+  await assert.rejects(acquire(100, connect));
+  assert.deepEqual(received, ["acquire\ndone\n", "acquire\n", "acquire\n"]);
+});

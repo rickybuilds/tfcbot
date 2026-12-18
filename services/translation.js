@@ -34,7 +34,8 @@ function settings(env) {
     workers: limit("MAX_CONCURRENT", 1),
     queue: limit("MAX_QUEUE_SIZE", 3, 0),
     length: limit("MAX_CHARACTERS", 2000),
-    timeout: limit("TIMEOUT_MS", 30000),
+    timeout: limit("TIMEOUT_MS", 30000, 1, 90000),
+    startup: limit("STARTUP_TIMEOUT_MS", 60000, 1, 90000),
     ttl: limit("CACHE_TTL_HOURS", 720, 0) * 3600000,
     cleanup: limit("CACHE_CLEANUP_MINUTES", 60, 1, 35791),
   };
@@ -101,7 +102,8 @@ async function translate(config, post, q, target) {
   return { language, text: await step(q, language, target) };
 }
 
-function createHandler(env = process.env, post = fetch, now = Date.now, cachePath = "translation.db") {
+function createHandler(env = process.env, post = fetch, now = Date.now, cachePath = "translation.db",
+                       acquire = require("../lib/translationLease").acquire) {
   let config, cache;
   if (env.TRANSLATION_ENABLED === "true") {
     try {
@@ -117,23 +119,37 @@ function createHandler(env = process.env, post = fetch, now = Date.now, cachePat
   const queue = [];
   let active = 0;
 
-  async function lookup(key, q, target) {
-    const found = await cache?.get(key).catch(() => undefined);
-    if (found) return found;
-    const result = await translate(config, post, q, target);
-    if (result) await cache?.put(key, result).catch(() => {});
+  async function lookup(key, q, target, deadline) {
+    // Another requester may have populated the cache during the Discord edit.
+    if (cache) {
+      const cached = await cache.get(key).catch(() => undefined);
+      if (cached) return cached;
+    }
+    const remaining = deadline - now();
+    if (remaining <= 0) return unavailable;
+    const release = await acquire(Math.min(config.startup, remaining));
+    let completed = false;
+    let result;
+    try {
+      const timeout = Math.min(config.timeout, deadline - now());
+      if (timeout <= 0) return unavailable;
+      result = await translate({ ...config, timeout }, post, q, target);
+      completed = true;
+    } finally {
+      release(completed);
+    }
+    if (result && cache) await cache.put(key, result).catch(() => {});
     return result;
   }
 
-  function schedule(q, target) {
-    const key = createHash("sha256").update(target + "-v2:").update(q).digest("hex");
+  function schedule(key, q, target, deadline) {
     if (pending.has(key)) return pending.get(key);
     if (active >= config.workers && queue.length >= config.queue) return busy;
     const job = new Promise(resolve => {
       async function run() {
         active++;
         try {
-          resolve(await lookup(key, q, target));
+          resolve(await lookup(key, q, target, deadline));
         } catch {
           resolve(unavailable);
         } finally {
@@ -170,7 +186,26 @@ function createHandler(env = process.env, post = fetch, now = Date.now, cachePat
     if (!q) return notice("Please choose a message containing text.", "Elegí un mensaje que tenga texto.");
     const denied = admit(interaction.user.id, now());
     if (denied) return notice(...denied);
-    const result = await schedule(q, target);
+    const key = createHash("sha256").update(target + "-v2:").update(q).digest("hex");
+    // Cache reads consume neither a worker slot nor a container lease. Limits
+    // still apply. Cap total admission + queue + cold start + inference time.
+    const deadline = now() + 120000;
+    let result = cache && await cache.get(key).catch(() => undefined);
+    if (!result) {
+      await notice("Preparing translation… This may take a minute.",
+        "Preparando la traducción… Puede tardar un minuto.");
+      let timer;
+      try {
+        result = await Promise.race([
+          schedule(key, q, target, deadline),
+          new Promise(resolve => {
+            timer = setTimeout(() => resolve(unavailable), Math.max(0, deadline - now()));
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
     if (Array.isArray(result)) return notice(...result);
     if (!result) return notice("Only Spanish, Portuguese and French can be translated to English.", "Solo se puede traducir del inglés, portugués o francés al español.");
     if (result.language === target) return notice("This message is already in English.", "Este mensaje ya está en español.");
@@ -178,7 +213,7 @@ function createHandler(env = process.env, post = fetch, now = Date.now, cachePat
     const embed = new EmbedBuilder()
       .setTitle(spanish ? spanishLabels[result.language] + " → Español" : languages.get(result.language) + " → English")
       .setDescription(text.length > 4096 ? text.slice(0, 4095) + "…" : text);
-    return reply({ embeds: [embed] });
+    return reply({ content: null, embeds: [embed] });
   };
 }
 

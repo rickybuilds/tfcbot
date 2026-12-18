@@ -2,7 +2,8 @@ name: libretranslate
 services:
   libretranslate:
     image: libretranslate/libretranslate:latest
-    restart: unless-stopped
+    container_name: libretranslate
+    restart: "no"
     ports:
       - "127.0.0.1:5000:5000"
     environment:
@@ -19,7 +20,7 @@ services:
       - libretranslate_models:/home/libretranslate/.local
     cpus: 0.35
     mem_limit: 600m
-    memswap_limit: 600m
+    memswap_limit: 856m
     pids_limit: 128
     healthcheck:
       test: ["CMD", "./venv/bin/python", "scripts/healthcheck.py"]

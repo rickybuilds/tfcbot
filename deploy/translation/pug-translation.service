@@ -1,0 +1,34 @@
+[Unit]
+Description=On-demand PugBot translation gate
+Requires=docker.service
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=simple
+User=root
+Group=pug-translation
+RuntimeDirectory=pug-translation
+RuntimeDirectoryMode=0750
+UMask=0007
+EnvironmentFile=/etc/pug-translation.conf
+ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/pug-translation.py
+ExecStopPost=-/usr/bin/docker stop --time 3 libretranslate
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=150
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+
+[Install]
+WantedBy=multi-user.target
