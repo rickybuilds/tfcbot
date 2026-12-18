@@ -150,3 +150,32 @@ test("invalid Spanish intermediate stops before the English step", async () => {
   assert.match((await f.run()).content, /unavailable/);
   assert.equal(f.calls.length, 2);
 });
+
+const spanish = { commandName: "Traducir al español" };
+
+test("Spanish shares cooldown but isolates concurrent jobs and cached translations by target", async () => {
+  const f = fixture({ TRANSLATION_CACHE_TTL_HOURS: "1" }, url =>
+    response(url.endsWith("/detect") ? [{ language: "en" }] : { translatedText: "Hola" }));
+  const [en, es] = await Promise.all([f.run("Hello"), f.run("Hello", "b", spanish)]);
+  assert.match(en.content, /already/);
+  assert.equal(es.embeds[0].data.title, "Inglés → Español");
+  assert.equal(es.embeds[0].data.description, "Hola");
+  assert.match((await f.run("Hello", "a", spanish)).content, /Esperá/);
+  assert.equal((await f.run("Hello", "c", spanish)).embeds[0].data.description, "Hola");
+  assert.deepEqual(f.calls.map(([, body]) => body.target), [undefined, undefined, "es"]);
+});
+
+test("Spanish input skips translation for the Spanish command", async () => {
+  const f = fixture();
+  assert.match((await f.run("Hola", "a", spanish)).content, /ya está en español/);
+  assert.equal(f.calls.length, 1);
+});
+
+for (const language of ["fr", "pt"]) {
+  test(language + " to Spanish reuses English models", async () => {
+    const f = fixture({}, (url, init) => response(url.endsWith("/detect") ? [{ language }] :
+      { translatedText: JSON.parse(init.body).target === "en" ? "Hello" : "Hola" }));
+    assert.equal((await f.run("Test", "a", spanish)).embeds[0].data.description, "Hola");
+    assert.deepEqual(f.calls.slice(1).map(([, b]) => [b.source, b.target]), [[language, "en"], ["en", "es"]]);
+  });
+}

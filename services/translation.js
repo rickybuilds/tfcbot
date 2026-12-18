@@ -1,9 +1,11 @@
 const { createHash } = require("node:crypto");
 const { MessageFlags, EmbedBuilder, escapeMarkdown } = require("discord.js");
 const name = "Translate to English";
-const languages = new Map([["es", "Spanish"], ["pt", "Portuguese"], ["fr", "French"]]);
-const unavailable = "Translation is temporarily unavailable. Please try again later.";
-const busy = "Translation is busy. Please try again shortly.";
+const spanishName = "Traducir al español";
+const spanishLabels = { en: "Inglés", pt: "Portugués", fr: "Francés" };
+const languages = new Map([["en", "English"], ["es", "Spanish"], ["pt", "Portuguese"], ["fr", "French"]]);
+const unavailable = ["Translation is temporarily unavailable. Please try again later.", "La traducción no está disponible. Volvé a intentar más tarde."];
+const busy = ["Translation is busy. Please try again shortly.", "Hay muchas solicitudes. Volvé a intentar en unos segundos."];
 
 function settings(env) {
   function limit(key, fallback, minimum = 1, maximum = 2147483647) {
@@ -54,9 +56,9 @@ function limiter(config) {
     const times = users.get(id) || [];
     prune(times, cutoff);
     prune(global, now - 60000);
-    if (now - times.at(-1) < config.cooldown) return "Please wait before translating again.";
-    if (times.at(-config.minute) > now - 60000) return "Your translation limit for this minute has been reached.";
-    if (times.at(-config.day) > now - 86400000) return "Your daily translation limit has been reached.";
+    if (now - times.at(-1) < config.cooldown) return ["Please wait before translating again.", "Esperá antes de volver a traducir."];
+    if (times.at(-config.minute) > now - 60000) return ["Your translation limit for this minute has been reached.", "Alcanzaste el límite de traducciones por minuto."];
+    if (times.at(-config.day) > now - 86400000) return ["Your daily translation limit has been reached.", "Alcanzaste el límite diario de traducciones."];
     if (global.length >= config.global) return busy;
     times.push(now);
     global.push(now);
@@ -64,7 +66,7 @@ function limiter(config) {
   };
 }
 
-async function translate(config, post, q) {
+async function translate(config, post, q, target) {
   const signal = AbortSignal.timeout(config.timeout);
   async function request(path, body) {
     const response = await post(config.origin + path, {
@@ -79,10 +81,10 @@ async function translate(config, post, q) {
   if (!Array.isArray(detected) || !/^[a-z]{2,3}(-[a-zA-Z]+)?$/.test(detected[0]?.language || ""))
     throw Error("Invalid detection");
   const language = detected[0].language;
-  if (language === "en") return { language, text: "" };
+  if (language === target) return { language, text: "" };
   if (!languages.has(language)) return null;
-  async function step(input, source, target) {
-    const { translatedText } = await request("/translate", { q: input, source, target, format: "text" });
+  async function step(input, source, destination) {
+    const { translatedText } = await request("/translate", { q: input, source, target: destination, format: "text" });
     if (typeof translatedText !== "string" || !translatedText.trim()) throw Error("Invalid translation");
     return translatedText;
   }
@@ -91,7 +93,12 @@ async function translate(config, post, q) {
     const portuguese = await step(q, "es", "pt");
     return { language, text: await step(portuguese, "pt", "en") };
   }
-  return { language, text: await step(q, language, "en") };
+  // Reuse the English paths to avoid loading a separate pt_es model.
+  if (target === "es" && language !== "en") {
+    const english = await step(q, language, "en");
+    return { language, text: await step(english, "en", "es") };
+  }
+  return { language, text: await step(q, language, target) };
 }
 
 function createHandler(env = process.env, post = fetch, now = Date.now, cachePath = "translation.db") {
@@ -110,23 +117,23 @@ function createHandler(env = process.env, post = fetch, now = Date.now, cachePat
   const queue = [];
   let active = 0;
 
-  async function lookup(key, q) {
+  async function lookup(key, q, target) {
     const found = await cache?.get(key).catch(() => undefined);
     if (found) return found;
-    const result = await translate(config, post, q);
+    const result = await translate(config, post, q, target);
     if (result) await cache?.put(key, result).catch(() => {});
     return result;
   }
 
-  function schedule(q) {
-    const key = createHash("sha256").update("en-v2:").update(q).digest("hex");
+  function schedule(q, target) {
+    const key = createHash("sha256").update(target + "-v2:").update(q).digest("hex");
     if (pending.has(key)) return pending.get(key);
     if (active >= config.workers && queue.length >= config.queue) return busy;
     const job = new Promise(resolve => {
       async function run() {
         active++;
         try {
-          resolve(await lookup(key, q));
+          resolve(await lookup(key, q, target));
         } catch {
           resolve(unavailable);
         } finally {
@@ -143,34 +150,36 @@ function createHandler(env = process.env, post = fetch, now = Date.now, cachePat
   }
 
   return async interaction => {
-    if (!interaction.isMessageContextMenuCommand() || interaction.commandName !== name) return;
+    if (!interaction.isMessageContextMenuCommand() || ![name, spanishName].includes(interaction.commandName)) return;
+    const spanish = interaction.commandName === spanishName;
+    const target = spanish ? "es" : "en";
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const reply = payload => interaction.editReply({ allowedMentions: { parse: [], repliedUser: false }, ...payload });
-    const notice = content => reply({ content });
-    if (!config || env.TRANSLATION_ENABLED !== "true") return notice("Translation is disabled.");
+    const notice = (english, localized) => reply({ content: spanish ? localized : english });
+    if (!config || env.TRANSLATION_ENABLED !== "true") return notice("Translation is disabled.", "La traducción está desactivada.");
     const roles = interaction.member?.roles;
     if (interaction.guildId !== config.guild ||
         (config.channels.length && !config.channels.includes(interaction.channelId)) ||
         (config.roles.length && !config.roles.some(id => Array.isArray(roles) ? roles.includes(id) : roles?.cache?.has(id))))
-      return notice("Translation is not available here or for your roles.");
+      return notice("Translation is not available here or for your roles.", "La traducción no está disponible en este canal o para tus roles.");
     const raw = interaction.targetMessage?.content || "";
-    if (raw.length > config.length) return notice("Please choose a message of at most " + config.length + " characters.");
+    if (raw.length > config.length) return notice("Please choose a message of at most " + config.length + " characters.", "Elegí un mensaje de hasta " + config.length + " caracteres.");
     // Never resolve Discord entities to display names or send their identifiers.
     const q = raw.replace(/<(?:@[!&]?|#|a?:[\w]+:|\/[\w -]+:)\d+>/g, " ")
       .replace(/https?:\/\/\S+|@\S+|\b\d{17,20}\b/gi, " ").trim();
-    if (!q) return notice("Please choose a message containing text.");
+    if (!q) return notice("Please choose a message containing text.", "Elegí un mensaje que tenga texto.");
     const denied = admit(interaction.user.id, now());
-    if (denied) return notice(denied);
-    const result = await schedule(q);
-    if (typeof result === "string") return notice(result);
-    if (!result) return notice("Only Spanish, Portuguese and French can be translated to English.");
-    if (result.language === "en") return notice("This message is already in English.");
+    if (denied) return notice(...denied);
+    const result = await schedule(q, target);
+    if (Array.isArray(result)) return notice(...result);
+    if (!result) return notice("Only Spanish, Portuguese and French can be translated to English.", "Solo se puede traducir del inglés, portugués o francés al español.");
+    if (result.language === target) return notice("This message is already in English.", "Este mensaje ya está en español.");
     const text = escapeMarkdown(result.text).replace(/@/g, "@\u200b");
     const embed = new EmbedBuilder()
-      .setTitle(languages.get(result.language) + " → English")
+      .setTitle(spanish ? spanishLabels[result.language] + " → Español" : languages.get(result.language) + " → English")
       .setDescription(text.length > 4096 ? text.slice(0, 4095) + "…" : text);
     return reply({ embeds: [embed] });
   };
 }
 
-module.exports = { createHandler, name };
+module.exports = { createHandler, name, spanishName };

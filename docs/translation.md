@@ -2,6 +2,10 @@
 
 Run as the existing PM2 owner (root in ecosystem.config.js). Use a maintenance window for bot restarts. No production changes are automatic. These steps assume a host-based bot, one tfcbot process, Node 22+ and the existing installed dependencies. Check that the bot is installed with applications.commands in the intended server. No additional gateway intent is needed for the selected message.
 
+## Spanish context menu
+
+After restarting the updated bot, run `node scripts/register-translation.js --spanish-only` to add Traducir al español to an existing English installation. Append `--remove` to withdraw just Spanish. Without --spanish-only both commands are managed together. Both use the same limits and worker pool. Cached results are separate by destination. English translates directly to Spanish. French and Portuguese go through English to reuse loaded models, which can affect accuracy. Check memory.events after first use because en_es adds memory demand.
+
 ## Existing VPS installation
 
 The running instance uses /opt/libretranslate/docker-compose.yml. Keep that file as the sole deployment configuration. Skip Docker installation, image pull and container creation on this host. Define lt() { docker compose -f /opt/libretranslate/docker-compose.yml "$@"; } for operations including rollback. After load testing, change restart from "no" to unless-stopped in that file and run lt up -d --wait during a maintenance window. Keep translation disabled until verified. The repository Compose file is for fresh installs.
@@ -93,7 +97,7 @@ grep -q '^TRANSLATION_ENABLED=' .env || sed -n '/^# Private Discord message tran
 nano .env
 ```
 
-Set TRANSLATION_GUILD_ID and TRANSLATION_ENABLED=true only after verification. Keep the numeric IPv4 loopback URL. PM2 environment overrides dotenv, so clear conflicting exported values. The script uses DISCORD_TOKEN and upserts only this message command. Restart during a safe window, then register.
+Set TRANSLATION_GUILD_ID and TRANSLATION_ENABLED=true only after verification. Keep the numeric IPv4 loopback URL. PM2 environment overrides dotenv, so clear conflicting exported values. The script uses DISCORD_TOKEN and upserts only these translation commands. Restart during a safe window, then register.
 
 ```bash
 pm2 restart tfcbot --update-env

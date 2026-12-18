@@ -1,6 +1,6 @@
 require("dotenv").config();
 const { REST, Routes, ApplicationCommandType } = require("discord.js");
-const { name } = require("../services/translation");
+const { name, spanishName } = require("../services/translation");
 
 async function main() {
   const guild = process.env.TRANSLATION_GUILD_ID;
@@ -10,13 +10,18 @@ async function main() {
   const app = await rest.get(Routes.oauth2CurrentApplication());
   const route = Routes.applicationGuildCommands(app.id, guild);
   const type = ApplicationCommandType.Message;
-  if (process.argv[2] === "--remove") {
-    const command = (await rest.get(route)).find(c => c.type === type && c.name === name);
-    if (command) await rest.delete(Routes.applicationGuildCommand(app.id, guild, command.id));
-    console.log("Translation command removed");
+  const names = process.argv.includes("--spanish-only") ? [spanishName] : [name, spanishName];
+  if (process.argv.includes("--remove")) {
+    for (const command of await rest.get(route)) {
+      if (command.type === type && names.includes(command.name))
+        await rest.delete(Routes.applicationGuildCommand(app.id, guild, command.id));
+    }
+    console.log("Removed:", names.join(", "));
   } else {
-    await rest.post(route, { body: { name, type } });
-    console.log("Translation command registered");
+    for (const commandName of names) {
+      await rest.post(route, { body: { name: commandName, type } });
+      console.log("Registered:", commandName);
+    }
   }
 }
 
