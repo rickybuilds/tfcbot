@@ -26,6 +26,25 @@ const rules = {
       .map(([name, x]) => name + " " + x + "×")
       .join(" · "),
 };
+async function spinReel(reel, index, result) {
+  const strip = make("span", "", "reel-strip");
+  const steps = 12 + index * 5 + Math.floor(Math.random() * 3);
+  let symbol = Math.floor(Math.random() * symbols.length);
+  for (let i = 0; i < steps; i++) {
+    strip.append(make("span", symbols[symbol]));
+    const offset = 1 + Math.floor(Math.random() * (symbols.length - 1));
+    symbol = (symbol + offset) % symbols.length;
+  }
+  reel.setAttribute("aria-hidden", "true");
+  reel.append(strip);
+  await strip.animate(
+    [{ transform: "translateY(0)" }, { transform: "translateY(-" + (steps - 1) * 100 + "%)" }],
+    { duration: steps * 70, easing: "cubic-bezier(.35,0,.4,1)" },
+  ).finished;
+  reel.textContent = symbols[result];
+  reel.removeAttribute("aria-hidden");
+}
+
 function board(stage, result) {
   const field = make("div", "", "pegboard");
   stage.append(field);
@@ -117,22 +136,12 @@ export function setupArcade(api) {
       }
       const animations = [];
       if (game === "slots") {
+        const spin = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
         (result?.reels || [0, 3, 4]).forEach((r, i) => {
-          const reel = make("span", symbols[r], "solo-reel");
+          const reel = make("span", "", "solo-reel");
           stage.append(reel);
-          if (
-            animate &&
-            !matchMedia("(prefers-reduced-motion: reduce)").matches
-          )
-            animations.push(
-              reel.animate(
-                [
-                  { transform: "rotateX(720deg)" },
-                  { transform: "rotateX(0deg)" },
-                ],
-                { duration: 540 + i * 240, easing: "ease-out" },
-              ).finished,
-            );
+          if (spin) animations.push(spinReel(reel, i, r));
+          else reel.textContent = symbols[r];
         });
       } else if (game === "plinko") animations.push(board(stage, result));
       else {

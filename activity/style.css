@@ -249,7 +249,9 @@ body{padding:var(--casino-safe-top) var(--casino-safe-right) var(--casino-safe-b
 
 .arcade-stage{display:flex;align-items:center;justify-content:center;gap:2%;padding:32px 3%;border-radius:16px;background:radial-gradient(ellipse at center,#20664e,#092d25);border:2px solid #a58951;box-shadow:inset 0 0 0 5px #112f29}
 .solo-reel,.solo-card{display:grid;place-items:center;background:linear-gradient(#fff,#ede6d8);border-radius:8px;color:#142b28;width:18%;max-width:105px;aspect-ratio:5/7;font:bold clamp(17px,5vw,38px) Georgia;box-shadow:0 4px 0 #98896c;padding:0;position:relative}
-.solo-reel{width:28%;max-width:135px;font-size:clamp(32px,9vw,68px);aspect-ratio:1}
+.reel-strip{position:absolute;inset:0}
+.reel-strip span{display:grid;place-items:center;height:100%}
+.solo-reel{overflow:hidden;width:28%;max-width:135px;font-size:clamp(32px,9vw,68px);aspect-ratio:1}
 .solo-card.back{background:repeating-linear-gradient(45deg,#173849,#173849 4px,#214b60 4px,#214b60 8px);color:#ffd78a;border:3px solid ivory}
 .solo-card[aria-pressed=true]{outline:3px solid #ffca60;transform:translateY(-8px)}
 .solo-card[aria-pressed=true]::after{content:'HOLD';position:absolute;bottom:-25px;color:#ffda80;font:700 11px system-ui}
