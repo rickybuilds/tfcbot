@@ -15,9 +15,12 @@
     <small><a href="https://commons.wikimedia.org/wiki/File:United_States_Quarter.jpg" target="_blank" rel="noopener noreferrer">Quarter photo by AKS.9955</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a> · cropped for display</small>
   </details>
 </section>
-<section id="room" aria-labelledby="room-title">
+<section id="casino-startup" aria-label="Casino sign-in">
+  <p id="casino-startup-notice" role="status">Loading the casino…</p>
+</section>
+<section id="room" aria-labelledby="room-title" hidden>
   <h2 id="room-title" tabindex="-1">Craps room</h2>
-  <p id="room-notice" role="status">Loading the craps room…</p>
+  <p id="room-notice" role="status">Tables close after 10 minutes without play.</p>
   <ul id="tables"></ul>
 </section>
 <div id="table" hidden>
@@ -160,7 +163,7 @@
 </main>
 <script>
   setTimeout(() => {
-    const notice = document.getElementById('room-notice');
+    const notice = document.getElementById('casino-startup-notice');
     if (!notice.dataset.started) notice.textContent = 'The casino could not load. Close the Activity and reopen it from a casino command.';
   }, 12000);
 </script>

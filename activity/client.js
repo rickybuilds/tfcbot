@@ -2,7 +2,7 @@ import {DiscordSDK} from '@discord/embedded-app-sdk';
 import {casinoGames} from './casinoGames';
 import {setupSideGames} from './sideGames';
 const el=id=>document.getElementById(id);
-const roomNotice=el('room-notice');
+const startupNotice=el('casino-startup-notice');
 const nums=[4,5,6,8,9,10];
 let chip=el('craps-chip').valueAsNumber, session, current, pending=false, polling=false, generation=0;
 let lastSeenRoll, rolling=false, tableId;
@@ -368,7 +368,7 @@ async function connect(){
   session=auth.session;
   const lobby=await startupStep('load the craps tables',()=>api('state'));
   drawRoom(lobby);
-  roomNotice.textContent='Tables close after 10 minutes without play.';
+  el('casino-startup').hidden=true;
   el('casino-games').hidden=false;
   await selectGame(auth.game || 'craps');
   setInterval(syncPresence,5000);
@@ -376,7 +376,7 @@ async function connect(){
   setInterval(()=>activeGame==='blackjack'?otherGames.pollBlackjack():activeGame==='duel'?sideGames.poll():sync(),2000);
 }
 async function startupStep(step, run){
-  roomNotice.textContent=`Waiting to ${step}…`;
+  startupNotice.textContent=`Waiting to ${step}…`;
   let timer;
   try{
     const timeout=new Promise((_,reject)=>{
@@ -389,5 +389,5 @@ async function startupStep(step, run){
     throw Error(`Could not ${step}. ${detail}Close the Activity and reopen it from a casino command.`);
   }finally{clearTimeout(timer);}
 }
-roomNotice.dataset.started='true';
-connect().catch(error=>{roomNotice.textContent=error.message;});
+startupNotice.dataset.started='true';
+connect().catch(error=>{startupNotice.textContent=error.message;});
