@@ -116,6 +116,7 @@ function start(games, onBlackjackChange = () => {}) {
   }
   const grants = new Map(), sessions = new Map();
   const room = createRoom(games);
+  const leaderboard = require('./leaderboard').createLeaderboard(games.store);
   const rocket = require('../predictions/rocket').createRocket(games);
   const presence = createPresence(room);
   const style = asset('style.css');
@@ -175,6 +176,9 @@ function start(games, onBlackjackChange = () => {}) {
       }
       const session = sessions.get((req.headers.authorization || '').replace(/^Bearer /, ''));
       if (!session || session.until <= Date.now()) return json(401, {error:'Launch the Activity from a casino command to sign in again.'});
+      if (url === '/leaderboard' && req.method === 'GET') {
+        return json(200, {players:leaderboard(session.table.userId)});
+      }
       if (url === '/rocket' && ['GET','POST'].includes(req.method)) {
         const body = req.method === 'POST' ? await readBody(req) : null;
         try { return json(200, rocket.visit(session, body)); }

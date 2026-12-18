@@ -10,7 +10,28 @@
   <ul id="presence-list"></ul>
 </details>
 <section id="casino-home" hidden>
-  <h2>Choose a game</h2>
+  <section class="standings" aria-labelledby="rank-title">
+    <div class="rank-bar">
+      <h2 id="rank-title">Casino leaderboard</h2>
+      <select id="rank-game" aria-label="Leaderboard game"><option value="">All games</option></select>
+    </div>
+    <div class="rank-bar">
+      <div id="rank-mode"><button data-stat="profit" aria-pressed="true">Net points</button><button data-stat="volume" aria-pressed="false">Wagered</button></div>
+      <small id="rank-count">All time</small>
+    </div>
+    <div id="rank-podium"></div>
+    <p id="rank-message" role="status">Loading standings…</p>
+    <button id="rank-self" hidden></button>
+    <input type="search" id="rank-search" placeholder="Find a player" aria-label="Find a player">
+    <div id="rank-list"></div>
+    <button id="rank-more" hidden>Show more</button>
+    <dialog id="rank-card" aria-labelledby="rank-name">
+      <form method="dialog"><button aria-label="Close scorecard">×</button></form>
+      <h2 id="rank-name"></h2>
+      <small>All-time results · All games</small>
+      <div id="rank-breakdown"></div>
+    </dialog>
+  </section>
   <details class="quarter-credit">
     <summary>Credits</summary>
     <small><a href="https://commons.wikimedia.org/wiki/File:United_States_Quarter.jpg" target="_blank" rel="noopener noreferrer">Quarter photo by AKS.9955</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a> · cropped for display</small>

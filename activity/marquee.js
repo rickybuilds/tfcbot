@@ -4,7 +4,7 @@ const ivory = "#fff2cd",
   ink = "#132339",
   mint = "#54e6bd",
   blue = "#69c8ff";
-function illustration(game) {
+export function illustration(game) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 144;
   canvas.setAttribute("aria-hidden", "true");

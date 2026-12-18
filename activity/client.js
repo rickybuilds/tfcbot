@@ -1,3 +1,4 @@
+import {setupStandings} from './standings';
 import {decorateCasino} from './marquee';
 import {DiscordSDK} from '@discord/embedded-app-sdk';
 import {casinoGames} from './casinoGames';
@@ -285,6 +286,7 @@ const rocket=setupRocket(api);
 import {setupArcade} from './arcade';
 const arcade=setupArcade(api);
 const gameButtons=[...el('casino-games').querySelectorAll('button')];
+const standings=setupStandings(api,gameButtons);
 decorateCasino(gameButtons);
 let checkingPresence=false, lastRoster;
 async function syncPresence(){
@@ -355,6 +357,7 @@ async function selectGame(game){
   el('casino-home').hidden=game!=='casino';
   for(const name of ['blackjack','roulette','keno','coinflip','baccarat','duel'])el(name).hidden=game!==name;
   arcade.select(game);
+  standings(game==='casino');
   for(const button of gameButtons)button.setAttribute('aria-pressed',button.dataset.game===game);
   void syncPresence();
   if(game==='blackjack')await otherGames.pollBlackjack();
