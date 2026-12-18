@@ -28,3 +28,7 @@ Select **Keno**. Choose to pick two through six of the 80 numbers. Each play dra
 The launch button gives that Discord user five minutes to sign in. The server exchanges the SDK authorization code and verifies the Discord user before creating a two-hour room session. Refreshing or popping out the Activity signs in again and resumes that session for the same Discord account. You can rejoin your table from the room if it is still open. Reopen from the board when the session expires or the bot restarts. Balances and individual wagers are read from the bot database. The browser sends wager choices and the displayed round revision. The bot checks funds, eligibility and revision and settles rolls.
 
 [Discord Activity setup](https://docs.discord.com/developers/activities/building-an-activity)
+
+## Updating the running casino
+
+On the server, run `npm run deploy` from `/root/tfcbot` on `main`. This pulls the latest main branch, installs Activity dependencies from the lockfile, rebuilds the Activity, and restarts the PM2 process `tfcbot`. If a step fails, the command stops there. Reopen the Activity with `!casino` after the restart.

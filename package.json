@@ -29,6 +29,7 @@
     "lib": "lib"
   },
   "scripts": {
+    "deploy": "git pull --ff-only origin main && npm ci --prefix activity && npm run build --prefix activity && pm2 restart tfcbot",
     "test": "node --test \"test/*.test.js\"",
     "test:voice": "node --test test/voicePcm.test.js test/voiceManager.test.js",
     "1v1:migrate:check": "node scripts/migrate-one-v-one.js",
