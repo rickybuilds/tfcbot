@@ -68,18 +68,19 @@ test("cache serves hits and expires entries before cleanup", async () => {
 });
 
 test("coalesces duplicates, caps active jobs and rejects overflow", async () => {
-  const gate = Promise.withResolvers();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
   let active = 0, peak = 0;
   const f = fixture({ TRANSLATION_MAX_CONCURRENT: "2", TRANSLATION_MAX_QUEUE_SIZE: "1" }, async () => {
     peak = Math.max(peak, ++active);
-    await gate.promise;
+    await gate;
     active--;
     return response([{ language: "en" }]);
   });
   const jobs = ["a","a","b","c"].map((q,i) => f.run(q, String(i)));
   assert.match((await f.run("d")).content, /busy/);
   assert.equal(f.calls.length, 2);
-  gate.resolve();
+  release();
   for (const result of await Promise.all(jobs)) assert.match(result.content, /already/);
   assert.equal(peak, 2);
   assert.equal(f.calls.length, 3);
