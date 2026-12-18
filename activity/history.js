@@ -1,10 +1,11 @@
 'use strict';
 
-const instant = new Set(['baccarat', 'coinflip', 'keno', 'roulette']);
-const supported = new Set([...instant, 'blackjack', 'craps', 'duel']);
+const instant = new Set(['slots','plinko','baccarat', 'coinflip', 'keno', 'roulette']);
+const supported = new Set([...instant, 'highlow', 'poker', 'blackjack', 'craps', 'duel']);
 const capitalize = value => value[0].toUpperCase() + value.slice(1);
 
 function instantOutcome(game, result) {
+  if (game === 'slots' || game === 'plinko') return result.outcome;
   if (game === 'roulette') return result.number + ' ' + result.color;
   if (game === 'keno') return result.hits.length + '/' + result.selected.length + ' matched';
   if (game === 'coinflip') return capitalize(result.landed);
@@ -15,6 +16,17 @@ function recentGames(store, game) {
   if (!supported.has(game)) throw Error('Choose a casino game.');
   const name = id => store.metadata('casino:player-name:' + id, 'Unknown player');
   const player = (id, net) => ({name:name(id), net});
+
+  if (game === 'highlow' || game === 'poker') {
+    return store.db.prepare(`
+      SELECT metadata FROM prediction_transactions
+      WHERE entry_key='result' AND json_extract(metadata,'$.result.game')=?
+      ORDER BY id DESC LIMIT 20
+    `).all(game).map(row=>{
+      const {result} = JSON.parse(row.metadata);
+      return {outcome:result.outcome, players:[player(result.user,result.returned-result.stake)]};
+    });
+  }
 
   if (instant.has(game)) {
     return store.db.prepare(`

@@ -151,6 +151,9 @@ class PointGames {
  }
  play(user,stake,returned,ctx,game,metadata){
   this.store.change(user,-stake,ctx,{kind:"game_stake",entryKey:"stake",metadata:{game,...metadata}});
+  this.settle(user,stake,returned,ctx,game,metadata);
+ }
+ settle(user,stake,returned,ctx,game,metadata){
   if(returned)this.store.change(user,returned,ctx,{profit:Math.max(0,returned-stake),kind:"game_payout",entryKey:"payout",metadata:{game,...metadata}});
   const diff=returned-stake;
   if(diff>0)this.store.entry(ctx,{kind:"house_funding",amount:diff,entryKey:"house",metadata:{game}});

@@ -278,6 +278,8 @@ el('craps-cancel').onclick=()=>{if(confirm('Cancel this round and return the wag
 draw();
 const otherGames=casinoGames(api, value=>{el('balance').textContent=value.toLocaleString();});
 const sideGames=setupSideGames(api,value=>{el('balance').textContent=value.toLocaleString();});
+import {setupArcade} from './arcade';
+const arcade=setupArcade(api);
 const gameButtons=[...el('casino-games').querySelectorAll('button')];
 let checkingPresence=false, lastRoster;
 async function syncPresence(){
@@ -346,6 +348,7 @@ async function selectGame(game){
   el('table').hidden=game!=='craps'||!tableId;
   el('casino-home').hidden=game!=='casino';
   for(const name of ['blackjack','roulette','keno','coinflip','baccarat','duel'])el(name).hidden=game!==name;
+  arcade.select(game);
   for(const button of gameButtons)button.setAttribute('aria-pressed',button.dataset.game===game);
   void syncPresence();
   if(game==='blackjack')await otherGames.pollBlackjack();
@@ -357,6 +360,7 @@ async function connect(){
   const {clientId,maxStake,rouletteMaxStake}=await startupStep('load the casino settings',()=>api('config'));
   otherGames.setLimit(maxStake,rouletteMaxStake);
   sideGames.setLimit(maxStake);
+  arcade.limit(maxStake);
   const sdk=await startupStep('connect to Discord',async()=>{
     const client=new DiscordSDK(clientId);
     await client.ready();

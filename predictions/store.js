@@ -55,7 +55,7 @@ class PredictionStore {
     if(amount>0&&details.profit>0)this.repayLoan(id,Math.min(amount,details.profit),ctx,details.entryKey);
   }
   loanStatus(id) {
-    id=String(id);let wagered=0n,held=0n,principal=0n,interest=0n;
+    id=String(id);let wagered=0n,held=require("./arcade").held(this,id),principal=0n,interest=0n;
     for(const t of this.db.prepare("SELECT amount,kind,metadata FROM prediction_transactions WHERE account_id=? AND (kind='game_stake' OR kind='game_payout')").safeIntegers(true).iterate(id)){
       if(t.kind==='game_stake')wagered-=t.amount;
       else if(t.metadata&&JSON.parse(t.metadata).refund===true)wagered-=t.amount;

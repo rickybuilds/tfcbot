@@ -10,7 +10,9 @@ const {createPresence} = require('./presence');
 const blackjack = require('./blackjack');
 const duels = require('./duels');
 const {recentGames} = require('./history');
-const wagers = new Map([['/roulette','roulette'],['/keno','keno'],['/baccarat','baccarat'],['/coinflip','coinflip']]);
+const arcade = require('../predictions/arcade');
+const arcadeRoutes = new Map(Object.keys(require('../predictions/arcadeRules').names).map(game=>['/'+game,game]));
+const wagers = new Map([...arcadeRoutes,['/roulette','roulette'],['/keno','keno'],['/baccarat','baccarat'],['/coinflip','coinflip']]);
 const SESSION_MS = 2 * 60 * 60 * 1000;
 
 function nextShooter(players, current) {
@@ -172,6 +174,11 @@ function start(games, onBlackjackChange = () => {}) {
       }
       const session = sessions.get((req.headers.authorization || '').replace(/^Bearer /, ''));
       if (!session || session.until <= Date.now()) return json(401, {error:'Launch the Activity from a casino command to sign in again.'});
+      const solo = arcadeRoutes.get(url);
+      if (solo && req.method === 'GET') {
+        const user = session.table.userId;
+        return json(200,{round:arcade.current(games.store,solo,user),balance:games.store.account(user)?.balance ?? 1000});
+      }
       const history = /^\/history\/([a-z]+)$/.exec(url);
       if (history && req.method === 'GET') return json(200, {games:recentGames(games.store,history[1])});
       if (url === '/presence' && req.method === 'POST') {
@@ -197,6 +204,11 @@ function start(games, onBlackjackChange = () => {}) {
           const players=presence.players(session.table,context.now);
           duels.play(games,session.table,body,players,context);
           return json(200,duels.snapshot(games,session.table,players,context.now));
+        }
+        if (solo) {
+          const user = session.table.userId;
+          const result = arcade.play(games,solo,user,body,context);
+          return json(200,{result,round:arcade.current(games.store,solo,user),balance:games.store.account(user).balance});
         }
         const {pick,stake,bets,picks}=body;
         const args = {...session.table,pick,stake,bets,picks,context};
