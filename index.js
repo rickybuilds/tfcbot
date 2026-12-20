@@ -383,6 +383,7 @@ registry.set("pred", (message, args) => predictions.handleAdminCommand(message, 
 require("./predictions/bank").register(registry,predictions);
 require("./predictions/refund").register(registry,predictions);
 require("./predictions/loan").register(registry,predictions);
+require("./commands/season2026").register(registry,client);
 const wrappedCommand = require("./commands/wrapped");
 client.on("interactionCreate", interaction => {
   wrappedCommand.handle(interaction).catch(() => console.warn("[wrapped] interaction failed"));

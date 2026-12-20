@@ -29,7 +29,7 @@ const command = new SlashCommandBuilder()
 async function handle(i) {
   if (!i.isChatInputCommand() || i.commandName !== command.name) return;
   if (
-    process.env.WRAPPED_RELEASE !== "approved" ||
+    (process.env.SEASON26_MODE ? !require("./season2026").active() : process.env.WRAPPED_RELEASE !== "approved") ||
     Date.now() < Date.parse("2027-01-01T00:00:00-05:00")
   )
     return i.reply({
@@ -64,8 +64,9 @@ async function handle(i) {
     if (!/^\d{4}$/.test(year)) throw Error("Invalid archive");
     const image = await fetchFile(year + "/" + id + ".png", "image/png");
     const attachment = Buffer.from(await image.arrayBuffer());
-    const story = new URL("/v3/wrapped.html", base);
+    const story = new URL(process.env.SEASON26_MODE ? "/wrapped.html" : "/v3/wrapped.html", base);
     story.search = new URLSearchParams({ year, id });
+    if (!publish && id === i.user.id && year === "2026") story.searchParams.set("journey", "1");
     await i.editReply({
       content: "**NoName PUGs • Wrapped " + year + "**",
       files: [{ attachment, name: "NoName-" + year + ".png" }],
