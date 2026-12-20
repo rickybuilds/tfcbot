@@ -1,6 +1,9 @@
 "use strict";
 // Production bot extension for a private walkthrough only. No launch or delivery imports.
 const {
+  EmbedBuilder,
+  AttachmentBuilder,
+  escapeMarkdown,
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
@@ -16,7 +19,7 @@ const config = require("node:path").join(
   ".env.wrapped-review",
 );
 const testers = new Set(["255834576742645761", "1096314509565640724"]);
-const safe = { allowedMentions: { parse: [], repliedUser: false }, flags: 4 };
+const safe = { allowedMentions: { parse: [], repliedUser: false } };
 const url = (id) =>
   "https://nonamepickup.servehalflife.com/v3/wrapped.html?year=2026&id=" +
   id +
@@ -75,7 +78,8 @@ function reviewRead(file) {
         res.on("end", () => {
           try {
             if (res.statusCode !== 200) throw Error("review");
-            resolve(JSON.parse(text));
+            const result = JSON.parse(text);
+            resolve(file === "status" ? result : result.data);
           } catch (error) {
             reject(error);
           }
@@ -86,78 +90,123 @@ function reviewRead(file) {
     req.setTimeout(10000, () => req.destroy(Error("timeout")));
   });
 }
-function personal(id, p) {
+const artName = "noname-wrapped-2026.png";
+const artwork = require("node:path").join(__dirname, "..", "assets", artName);
+const fmt = (n) => n.toLocaleString("en-US");
+const field = (name, value) => ({ name, value: String(value), inline: true });
+const privateEmbed = (label, color = 0xff8626) =>
+  new EmbedBuilder()
+    .setColor(color)
+    .setAuthor({ name: "NONAME PUGS   //   WRAPPED 2026" })
+    .setFooter({ text: "PRIVATE REHEARSAL   •   " + label });
+
+function personal(id, p, avatar) {
   const { games, wins = 0, losses = 0, ties = 0, seconds = 0 } = p.stats;
   if (!games || wins + losses + ties !== games || +p.period.year !== 2026)
     throw Error("record");
-  const name = String(p.name)
-    .replace(/[*_~\x60@<>|\r\n]/g, "")
-    .slice(0, 64);
+  const name = escapeMarkdown(
+    String(p.name)
+      .replace(/[\r\n@<>]/g, "")
+      .slice(0, 64),
+  );
+  const map = p.social?.mapsgames?.[0];
+  const embed = privateEmbed("PERSONAL DM PREVIEW")
+    .setTitle(name + ", your 2026 Wrapped is here.")
+    .setDescription(
+      "You played the pickups. You captured the flags. You blamed the bot.\n**We kept the receipts.**",
+    )
+    .addFields(
+      field("PICKUPS", "**" + fmt(games) + "**"),
+      field("WIN RATE", "**" + ((100 * wins) / games).toFixed(1) + "%**"),
+      field(
+        "TIME LOGGED",
+        seconds ? "**" + (seconds / 3600).toFixed(1) + " h**" : "—",
+      ),
+      {
+        name: "YOUR RECORD",
+        value:
+          "🟢 **" +
+          fmt(wins) +
+          " W**　 🔴 **" +
+          fmt(losses) +
+          " L**　 ⚪ **" +
+          fmt(ties) +
+          " T**",
+      },
+    );
+  if (map)
+    embed.addFields({
+      name: "MOST PLAYED MAP",
+      value: "\x60" + String(map).replace(/[^a-zA-Z0-9_.-]/g, "") + "\x60",
+    });
+  embed.addFields({
+    name: "See you in the flag room in 2027.",
+    value: "Thanks for making NoName what it is. 🧡",
+  });
+  if (avatar) embed.setThumbnail(avatar);
   return {
-    ...safe,
-    content:
-      "**REHEARSAL · DM preview only**\n" +
-      "**" +
-      name +
-      ", your 2026 Wrapped is here!**\n\n" +
-      "You played the pickups. You captured the flags. You blamed the bot. We kept the receipts.\n\n" +
-      "**" +
-      games +
-      " " +
-      (games === 1 ? "pickup" : "pickups") +
-      "** · " +
-      wins +
-      " W / " +
-      losses +
-      " L / " +
-      ties +
-      " T" +
-      (seconds ? " · " + (seconds / 3600).toFixed(1) + " hours logged" : "") +
-      (p.social?.mapsgames?.[0]
-        ? "\nMost played map · " +
-          String(p.social.mapsgames[0]).replace(/[^a-zA-Z0-9_.-]/g, "")
-        : "") +
-      "\n\nThanks for making NoName what it is. See you in the flag room in 2027. ❤️",
-    components: row(link("Watch my Wrapped", url(id))),
-  };
-}
-function announcement() {
-  return {
-    ...safe,
-    content:
-      "**REHEARSAL · announcement preview**\n" +
-      "**NoName Wrapped 2026 is here.**\nWe said we were keeping track. Here are the receipts.\n" +
-      "Relive the records, rivalries and late nights on the new site. Use `!wrapped` for your own recap. Thanks for another year of pickups. ❤️",
-    components: row(link("Watch the server’s year", url("community"))),
-  };
-}
-async function rehearse(id) {
-  const [status, recap] = await Promise.all([
-    reviewRead("status"),
-    reviewRead("2026/" + id + ".json"),
-  ]);
-  const period = status.periods.find((p) => +p.year === 2026);
-  const demo = personal(id, recap.data);
-  return {
-    ...safe,
-    content:
-      demo.content +
-      "\n\n" +
-      announcement().content +
-      "\n\nPrivate feed · " +
-      period.games +
-      " games · last " +
-      period.lastMatchId +
-      " · " +
-      (period.missingPlayerStats?.length ?? "unknown") +
-      " missing player stats." +
-      "\nDelivery disabled. No DMs or public posts.",
-    components: [...demo.components, ...announcement().components],
+    embeds: [embed],
+    components: row(link("Watch my 2026 Wrapped", url(id)).setEmoji("▶️")),
   };
 }
 
-function simulation(id, phase = "ready") {
-  const button = (label, step) => action(label, "demo:" + id + ":" + step);
+function announcement(p, attach) {
+  const { games, players, flag_captures } = p.stats;
+  if (!games || !players || +p.period.year !== 2026) throw Error("community");
+  const embed = privateEmbed("ANNOUNCEMENT PREVIEW")
+    .setTitle("Every pickup. Every cap. Every rage.")
+    .setDescription(
+      "Two flags. Eight players. One more game at 2 AM.\n\nFrom the first pickup to the last flag run, this is the year we played together. **NoName Wrapped 2026 is coming soon.**",
+    )
+    .addFields(
+      field("PICKUPS", fmt(games)),
+      field("PLAYERS", fmt(players)),
+      field("CAPTURES", fmt(flag_captures || 0)),
+    );
+  const payload = {
+    embeds: [embed],
+    components: row(
+      link("Watch the server’s year", url("community")).setEmoji("🏆"),
+    ),
+  };
+  if (attach) {
+    embed.setImage("attachment://" + artName);
+    payload.files = [
+      new AttachmentBuilder(artwork, {
+        name: artName,
+        description:
+          "NoName PUGs Wrapped 2026. Every pickup. Every cap. Every rage. Coming soon.",
+      }),
+    ];
+  } else {
+    embed.setFooter({
+      text: "PRIVATE PREVIEW   •   Allow Attach Files for the teaser",
+    });
+  }
+  return payload;
+}
+
+async function feedSummary() {
+  const data = await reviewRead("status");
+  const period = data.periods.find((p) => +p.year === 2026);
+  return [
+    field("PICKUPS", fmt(period.games)),
+    field("LATEST MATCH", period.lastMatchId || "—"),
+    field("MISSING STATS", period.missingPlayerStats?.length ?? "—"),
+  ];
+}
+
+function simulation(id, phase = "ready", fields = []) {
+  const button = (label, step) =>
+    action(label, "demo:" + id + ":" + step).setStyle(
+      step === "rolledback"
+        ? ButtonStyle.Danger
+        : step === "complete"
+          ? ButtonStyle.Success
+          : ["confirm", "sending", "ready"].includes(step)
+            ? ButtonStyle.Primary
+            : ButtonStyle.Secondary,
+    );
   const buttons = {
     ready: [
       button("Rehearse launch", "confirm"),
@@ -179,8 +228,7 @@ function simulation(id, phase = "ready") {
   };
   const labels = {
     ready: "Preview the public switch and two example deliveries.",
-    confirm:
-      "Review the announcement and your personal message above. Continue?",
+    confirm: "Simulate the homepage switch and two sample deliveries?",
     sending:
       "Simulated homepage switch and health checks passed. Announcement previewed. Sample queue 1/2.",
     paused: "Sample queue paused at 1/2.",
@@ -190,16 +238,14 @@ function simulation(id, phase = "ready") {
       "Simulated return to the original homepage. Sample queue stopped.",
     cancelled: "Simulation cancelled.",
   };
-  return {
-    ...safe,
-    content:
-      "**Private rehearsal · " +
-      phase +
-      "**\n" +
-      labels[phase] +
-      "\nNo website changes, public messages or DMs.",
-    components: row(...buttons[phase]),
-  };
+  const panel = privateEmbed(
+    "SIMULATION ONLY   •   No website changes, DMs or public posts",
+    0x5865f2,
+  )
+    .setTitle("Launch controls   //   " + phase.toUpperCase())
+    .setDescription(labels[phase])
+    .addFields(fields);
+  return { embeds: [panel], components: row(...buttons[phase]) };
 }
 
 function register(registry, client) {
@@ -211,7 +257,13 @@ function register(registry, client) {
         if (permitted(m.channel, id)) await m.reply({ ...safe, ...payload });
       };
       try {
-        await fn(id, args.join(" ").toLowerCase(), reply);
+        if (!m.channel.permissionsFor(m.guild.members.me)?.has(P.EmbedLinks)) {
+          await reply({
+            content: "Allow Embed Links for the bot in this private channel.",
+          });
+          return;
+        }
+        await fn(id, args.join(" ").toLowerCase(), reply, m);
       } catch {
         console.warn(
           "[wrapped-review] Private preview unavailable. Check socket and permissions.",
@@ -221,25 +273,57 @@ function register(registry, client) {
         }).catch(() => {});
       }
     });
-  bind("release2026", async (id, op, reply) => {
+  bind("release2026", async (id, op, reply, m) => {
+    const avatar =
+      m.member?.displayAvatarURL({ size: 128 }) ||
+      m.author.displayAvatarURL({ size: 128 });
+    const attach =
+      m.channel.permissionsFor(m.guild.members.me)?.has(P.AttachFiles) &&
+      fs.existsSync(artwork);
+    if (op === "personal")
+      return reply(
+        personal(id, await reviewRead("2026/" + id + ".json"), avatar),
+      );
+    if (op === "announcement")
+      return reply(
+        announcement(await reviewRead("2026/community.json"), attach),
+      );
     if (op === "status")
       return reply({
-        content:
-          "Private rehearsal only. No public release, notification queue or DMs.",
+        embeds: [
+          privateEmbed("STATUS", 0x37bf91)
+            .setTitle("Private rehearsal only")
+            .setDescription("No public release, notification queue or DMs.")
+            .addFields(await feedSummary()),
+        ],
       });
     if (op === "invite")
       return reply({
-        content: "Rehearsal only · Try both choices. Nothing is saved.",
+        embeds: [
+          privateEmbed("NOTIFICATION PREVIEW")
+            .setTitle("Want your Wrapped on launch day?")
+            .setDescription(
+              "Try either option here. No subscription will be saved.",
+            ),
+        ],
         components: row(
           action("Notify me", "notify"),
           action("Opt out", "off"),
         ),
       });
-    if (op === "" || op === "preview") await reply(await rehearse(id));
-    else if (op !== "demo")
+    if (op === "" || op === "preview") {
+      const [player, community, fields] = await Promise.all([
+        reviewRead("2026/" + id + ".json"),
+        reviewRead("2026/community.json"),
+        feedSummary(),
+      ]);
+      await reply(personal(id, player, avatar));
+      await reply(announcement(community, attach));
+      return reply(simulation(id, "ready", fields));
+    } else if (op !== "demo")
       return reply({
         content:
-          "Use preview, demo, invite or status. Live actions are unavailable.",
+          "Use preview, personal, announcement, demo, invite or status. Live actions are unavailable.",
       });
     await reply(simulation(id));
   });
@@ -273,8 +357,7 @@ function register(registry, client) {
     const [, action, id, step] = i.customId.split(":");
     try {
       if (action === "demo" && id === i.user.id) {
-        const { flags, ...payload } = simulation(id, step);
-        await i.update(payload);
+        await i.update(simulation(id, step, i.message.embeds[0]?.fields || []));
       } else {
         const content =
           action === "demo"
@@ -290,8 +373,21 @@ function register(registry, client) {
 module.exports = { register };
 if (require.main === module) {
   (async () => {
-    for (const id of testers)
-      console.log((await rehearse(id)).content, url(id));
+    for (const id of testers) {
+      const payload = personal(id, await reviewRead("2026/" + id + ".json"));
+      console.log(JSON.stringify(payload.embeds[0].toJSON(), null, 2), url(id));
+    }
+    console.log(
+      JSON.stringify(
+        announcement(
+          await reviewRead("2026/community.json"),
+          fs.existsSync(artwork),
+        ).embeds[0].toJSON(),
+        null,
+        2,
+      ),
+    );
+    console.log(await feedSummary());
   })().catch(() => {
     console.error("Check /run/noname-wrapped/api.sock and both 2026 profiles.");
     process.exitCode = 1;
