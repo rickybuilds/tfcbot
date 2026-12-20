@@ -109,6 +109,7 @@ reimportOneHampalyzerMatch.js
 !/scripts/
 !/scripts/
 /scripts/*
+!/scripts/rehearse-season2026.js
 
 speedrun-replay.html
 speedrun-replay.css
