@@ -90,15 +90,73 @@ function reviewRead(file) {
     req.setTimeout(10000, () => req.destroy(Error("timeout")));
   });
 }
-const artName = "noname-wrapped-2026.png";
+const artName = "noname-wrapped-2026-out-now.png";
 const artwork = require("node:path").join(__dirname, "..", "assets", artName);
 const fmt = (n) => n.toLocaleString("en-US");
 const field = (name, value) => ({ name, value: String(value), inline: true });
-const privateEmbed = (label, color = 0xff8626) =>
+const brand = (color = 0xff8626) =>
   new EmbedBuilder()
     .setColor(color)
-    .setAuthor({ name: "NONAME PUGS   //   WRAPPED 2026" })
-    .setFooter({ text: "PRIVATE REHEARSAL   •   " + label });
+    .setAuthor({ name: "NONAME PUGS   //   WRAPPED 2026" });
+const privateEmbed = (label, color) =>
+  brand(color).setFooter({ text: "PRIVATE REHEARSAL   •   " + label });
+
+// Repeated private previews cycle facts independently for the two reviewers.
+const nextFact = new Map();
+function observation(id, p) {
+  const { seconds, games, winsStreak } = p.stats;
+  const facts = [];
+  if (seconds >= 86400) {
+    const days = (seconds / 86400).toFixed(1);
+    facts.push(
+      "Your logged playtime adds up to **" +
+        days +
+        (days === "1.0" ? " full day" : " full days") +
+        "** of NoName.",
+    );
+  }
+  if (p.days?.[1] >= 2 && p.days[1] <= games) {
+    const date = new Date(p.days[0] + "T00:00:00Z");
+    if (Number.isFinite(date.valueOf())) {
+      const day = date.toLocaleDateString("en-US", {
+        month: "long",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+      facts.push(
+        "On " +
+          day +
+          ", “one more game” turned into **" +
+          fmt(p.days[1]) +
+          " pickups**.",
+      );
+    }
+  }
+  if (winsStreak >= 3 && winsStreak <= p.stats.wins)
+    facts.push(
+      "At your hottest, you won **" + fmt(winsStreak) + " pickups in a row**.",
+    );
+  const map = p.social?.mapsgames;
+  if (map?.[1] >= 2 && map[1] <= games)
+    facts.push(
+      "You played **" +
+        fmt(map[1]) +
+        " pickups** on " +
+        "\x60" +
+        String(map[0]).replace(/[^a-zA-Z0-9_.-]/g, "") +
+        "\x60 alone.",
+    );
+  if (!facts.length)
+    return games === 1
+      ? "One pickup was enough to put you in the 2026 roll call."
+      : "You came back for **" +
+          fmt(games - 1) +
+          (games === 2 ? " more pickup" : " more pickups") +
+          "** after your first.";
+  const index = (nextFact.get(id) || 0) % facts.length;
+  nextFact.set(id, index + 1);
+  return facts[index];
+}
 
 function personal(id, p, avatar) {
   const { games, wins = 0, losses = 0, ties = 0, seconds = 0 } = p.stats;
@@ -110,7 +168,7 @@ function personal(id, p, avatar) {
       .slice(0, 64),
   );
   const map = p.social?.mapsgames?.[0];
-  const embed = privateEmbed("PERSONAL DM PREVIEW")
+  const embed = brand()
     .setTitle(name + ", your 2026 Wrapped is here.")
     .setDescription(
       "You played the pickups. You captured the flags. You blamed the bot.\n**We kept the receipts.**",
@@ -140,11 +198,14 @@ function personal(id, p, avatar) {
       value: "\x60" + String(map).replace(/[^a-zA-Z0-9_.-]/g, "") + "\x60",
     });
   embed.addFields({
-    name: "See you in the flag room in 2027.",
-    value: "Thanks for making NoName what it is. 🧡",
+    name: "YOUR YEAR IN NUMBERS",
+    value:
+      observation(id, p) +
+      "\n\n*Thanks for making NoName what it is. See you in the flag room in 2027.* 🧡",
   });
   if (avatar) embed.setThumbnail(avatar);
   return {
+    content: "🔒 **PRIVATE REHEARSAL** · Personal DM preview",
     embeds: [embed],
     components: row(link("Watch my 2026 Wrapped", url(id)).setEmoji("▶️")),
   };
@@ -153,10 +214,13 @@ function personal(id, p, avatar) {
 function announcement(p, attach) {
   const { games, players, flag_captures } = p.stats;
   if (!games || !players || +p.period.year !== 2026) throw Error("community");
-  const embed = privateEmbed("ANNOUNCEMENT PREVIEW")
+  const embed = brand()
     .setTitle("Every pickup. Every cap. Every rage.")
     .setDescription(
-      "Two flags. Eight players. One more game at 2 AM.\n\nFrom the first pickup to the last flag run, this is the year we played together. **NoName Wrapped 2026 is coming soon.**",
+      "Two flags. Eight players. One more game at 2 AM.\n\n" +
+        "You played the pickups. You captured the flags.\nYou blamed your teammates. You blamed the bot.\n\n" +
+        "**We told you we were keeping track.**\n\n" +
+        "NoName Wrapped 2026 is officially here. Thanks for another incredible year of TFC. 🧡",
     )
     .addFields(
       field("PICKUPS", fmt(games)),
@@ -164,9 +228,14 @@ function announcement(p, attach) {
       field("CAPTURES", fmt(flag_captures || 0)),
     );
   const payload = {
+    content: "🔒 **PRIVATE REHEARSAL** · Launch announcement preview only",
     embeds: [embed],
     components: row(
-      link("Watch the server’s year", url("community")).setEmoji("🏆"),
+      link("Watch Wrapped", url("community")).setEmoji("🏆"),
+      link(
+        "Explore the new website",
+        "https://nonamepickup.servehalflife.com/v3/",
+      ).setEmoji("🌐"),
     ),
   };
   if (attach) {
@@ -175,12 +244,12 @@ function announcement(p, attach) {
       new AttachmentBuilder(artwork, {
         name: artName,
         description:
-          "NoName PUGs Wrapped 2026. Every pickup. Every cap. Every rage. Coming soon.",
+          "NoName PUGs Wrapped 2026. Every pickup. Every cap. Every rage. Out now.",
       }),
     ];
   } else {
     embed.setFooter({
-      text: "PRIVATE PREVIEW   •   Allow Attach Files for the teaser",
+      text: "PRIVATE PREVIEW   •   Check Attach Files and the OUT NOW artwork",
     });
   }
   return payload;
