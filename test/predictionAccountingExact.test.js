@@ -76,6 +76,24 @@ test('Poker recovery verifies both refunds, preserves balances and runs once',t=
    });
  }
  const before=['a','b'].map(id=>s.account(id));
+ const fs=require('node:fs'),path=require('node:path');
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'poker-cli-'));
+ const file=path.join(dir,'fixture.db');
+ fs.writeFileSync(file,s.db.serialize());
+ t.after(()=>{for(const name of fs.readdirSync(dir))fs.unlinkSync(path.join(dir,name));fs.rmdirSync(dir);});
+ const cli=(...args)=>require('node:child_process').spawnSync(process.execPath,
+   [require.resolve('../tools/reconcilePokerRefunds'),...args],
+   {encoding:'utf8',env:{...process.env,HOME:dir,USERPROFILE:dir,DB_PATH:file}});
+ assert.equal(cli('--apply-house-credit.').status,2);
+ assert.match(cli().stdout,/Preview only/);
+ const applied=cli('--apply-house-credit');
+ assert.equal(applied.status,0,applied.stderr);
+ assert.match(applied.stdout,/Backup .*\s+Apply: Reconciled/);
+ assert.match(cli('--apply-house-credit').stdout,/Already reconciled/);
+ const backups=fs.readdirSync(dir).filter(name=>name.startsWith('tfcbot-poker-'));
+ assert.equal(backups.length,1);
+ const backup=new Database(path.join(dir,backups[0]),{readonly:true});
+ try{assert.match(repair(backup),/Verified/);}finally{backup.close();}
  assert.match(repair(s.db),/Verified/);
  assert.equal(s.accountingReport().difference,200n);
  const saved=s.metadata('casino:poker:a');

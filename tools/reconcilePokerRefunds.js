@@ -49,15 +49,20 @@ module.exports={repair};
 if(require.main===module){
   require("dotenv").config({quiet:true});
   const apply=process.argv.length===3&&process.argv[2]==="--apply-house-credit";
+  if(!apply&&process.argv.length!==2){
+    console.error("Invalid arguments. No changes made. Usage: node tools/reconcilePokerRefunds.js [--apply-house-credit]");
+    process.exit(2);
+  }
   const db=require("better-sqlite3")(process.env.DB_PATH||process.env.ELO_DB||"elo.db",{readonly:!apply,fileMustExist:true});
   (async()=>{
     if(apply){
       process.umask(0o077);
-      console.log(repair(db));
+      const preview=repair(db);
+      if(preview==="Already reconciled")return console.log(preview);
       const path=require("node:path").join(require("node:os").homedir(),"tfcbot-poker-"+require("node:crypto").randomUUID()+".db");
       await db.backup(path);
       console.log("Backup",path);
     }
-    console.log(repair(db,apply));
+    console.log(apply?"Apply:":"Preview only:",repair(db,apply));
   })().catch(e=>{console.error(e.message);process.exitCode=1;}).finally(()=>db.close());
 }
