@@ -106,6 +106,11 @@ for(const n of nums){
   }else{
     const space=document.createElement('div');
     space.className='buy-spacer';
+    if(n===6){
+      const brand=document.createElement('span');
+      brand.textContent='No Name Craps';
+      space.append(brand);
+    }
     column.append(space);
   }
   spot(column,'lay_'+n,'Lay',trueOdds(n,true)+' less vig',state=>state.active&&!hasBet(state,'lay_'+n));
@@ -126,11 +131,11 @@ for(const [kind,label] of [['dont','Don’t Pass'],['pass','Pass Line']]){
 }
 spot(center,'anyseven','Any Seven','One roll · 4:1').classList.add('wide','one-roll');
 const pairs={4:'⚁ ⚁',6:'⚂ ⚂',8:'⚃ ⚃',10:'⚄ ⚄'};
-for(const n of [6,10,8,4]){
+for(const n of [4,6,8,10]){
   spot(center,'hardway_'+n,'Hard '+n,pairs[n]+' · '+([4,10].includes(n)?'7:1':'9:1'),
     state=>state.active&&!hasBet(state,'hardway_'+n));
 }
-for(const n of [2,3,12,11])spot(center,'prop_'+n,'Roll '+n,[2,12].includes(n)?'30:1':'15:1');
+for(const n of [2,3,11,12])spot(center,'prop_'+n,'Roll '+n,[2,12].includes(n)?'30:1':'15:1');
 spot(center,'anycraps','Any Craps','2, 3, 12 · 7:1').classList.add('wide','one-roll');
 spot(center,'horn','Horn','2 / 12 pay 27:4 · 3 / 11 pay 3:1 · Multiples of 4');
 spot(center,'fire','Fire','4 points pay 24:1 · 5 pay 249:1 · 6 pay 999:1',
@@ -144,11 +149,31 @@ function key(b){
 }
 const removable=new Set(['place','dont','field','prop','anycraps','anyseven','horn','fire','hardway','buy','lay','dontcome','odds_pass','odds_dont','odds_come','odds_dontcome']);
 let historySignature;
+function canRepeat(bet){
+  const target=spots.get(bet.pick)?.target;
+  return target && !target.disabled && bet.stake<=current.balance;
+}
+function repeatBet(bet){
+  return act('bet',bet.pick,{stake:bet.stake,working:bet.working});
+}
+function drawRebet(){
+  const button=el('craps-rebet');
+  const choice=el('craps-rebet-choice');
+  const latest=current.rollHistory.find(roll=>roll.results.some(b=>b.pick));
+  const bets=latest?.results.filter(canRepeat) || [];
+  choice.replaceChildren(...bets.map((bet,i)=>new Option(bet.name+' · '+bet.stake.toLocaleString(),i)));
+  choice.hidden=bets.length<2;
+  button.disabled=pending||!bets.length;
+  button.textContent=bets.length===1?'Rebet · '+bets[0].stake.toLocaleString():'Rebet';
+  button.title=bets.length===1?bets[0].name:'Repeat a settled wager';
+  button.onclick=()=>repeatBet(bets[choice.selectedIndex]);
+}
 function drawHistory(){
   // Keep keyboard focus and scroll position across unchanged table polls.
   const signature=JSON.stringify([current.rollHistory,current.revision,current.balance,current.bets,current.fireOpen,pending]);
   if(signature===historySignature)return;
   historySignature=signature;
+  drawRebet();
   const panel=el('craps-history');
   panel.replaceChildren();
   for(const roll of current.rollHistory){
@@ -165,11 +190,10 @@ function drawHistory(){
       line.append(bet.name+' ',amount);
       row.append(line);
       if(!bet.pick)continue;
-      const target=spots.get(bet.pick)?.target;
       const button=document.createElement('button');
       button.textContent='Rebet '+bet.stake.toLocaleString();
-      button.disabled=pending||!target||target.disabled||bet.stake>current.balance;
-      button.onclick=()=>act('bet',bet.pick,{stake:bet.stake,working:bet.working});
+      button.disabled=pending||!canRepeat(bet);
+      button.onclick=()=>repeatBet(bet);
       row.append(button);
     }
     panel.append(row);
@@ -209,7 +233,12 @@ function draw(){
   el('pass-shooter').disabled=pending;
   el('craps-cancel').hidden=!current?.canCancel;
   el('craps-cancel').disabled=pending;
-  if(!current)return;
+  if(!current){
+    historySignature=undefined;
+    el('craps-rebet').disabled=true;
+    el('craps-rebet-choice').hidden=true;
+    return;
+  }
   el('craps-shooter').textContent=current.shooterName&&current.shooterName!=='Another player'?current.shooterName+(current.shooter?' (you)':''):current.shooter?'You':current.shooterName||'Waiting for a shooter';
   drawHistory();
   el('phase').textContent=(current.point?'Point on · '+current.point:'Puck off · Come-out')+

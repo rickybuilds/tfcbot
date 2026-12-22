@@ -424,6 +424,22 @@ header small{text-transform:uppercase;letter-spacing:.12em;font:bold 10px/1.3 sy
 #craps-history .win { color: #83e7ab; }
 #craps-history .loss { color: #ff9d91; }
 .buy-spacer { height: 46px; }
+.buy-spacer span {
+  display: grid;
+  place-items: center;
+  width: calc(200% + 4px);
+  height: 100%;
+  color: #ffe19c;
+  font: italic bold clamp(13px, 1.5vw, 21px) Georgia, serif;
+  text-align: center;
+  pointer-events: none;
+}
+#craps-rebet { background: #103f32; color: #ffe19c; }
+#craps-rebet:enabled:hover { background: #24684d; }
+#craps-rebet-choice { max-width: 100%; width: 170px; font-size: 14px; }
+@media (max-width: 500px) {
+  .buy-spacer span { width: 100%; }
+}
 @media (min-width: 1320px) {
   main:has(#table:not([hidden])) { max-width: 1500px; padding-inline: 16px; }
   main:has(#table:not([hidden])) > :not(#table) { max-width: 888px; margin-inline: auto; }
