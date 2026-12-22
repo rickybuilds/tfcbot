@@ -193,8 +193,14 @@ class PredictionStore {
   }
   houseFunding() {return this.db.prepare("SELECT COALESCE(SUM(amount),0) n FROM prediction_transactions WHERE kind='house_funding'").get().n;}
   assertAccounting() {
+    const {difference,mismatchedAccounts}=PredictionStore.prototype.accountingReport.call(this);
+    if(difference!==0n)throw new Error("Prediction accounting invariant failed");
+    if(mismatchedAccounts)throw new Error("Account history mismatch");
+    return true;
+  }
+  accountingReport() {
     // Read all tables from one snapshot even if another process settles a game.
-    if(!this.db.inTransaction)return this.db.transaction(()=>PredictionStore.prototype.assertAccounting.call(this))();
+    if(!this.db.inTransaction)return this.db.transaction(()=>PredictionStore.prototype.accountingReport.call(this))();
     // Each persisted amount is an integer, but totals can exceed both JS's safe
     // number range and SQLite SUM's signed 64-bit range. Sum individual rows.
     let balance=0n,escrow=0n,issued=0n;
@@ -221,9 +227,12 @@ class PredictionStore {
       if(row.kind==="house_collection")issued-=row.amount;
       if(accounts.has(row.account_id))histories.set(row.account_id,(histories.get(row.account_id)||0n)+row.amount);
     }
-    if(balance+escrow!==issued)throw new Error("Prediction accounting invariant failed");
-    for(const [id,amount] of accounts)if(amount!==(histories.get(id)||0n))throw new Error("Account history mismatch");
-    return true;
+    let mismatchedAccounts=0,historyDifference=0n;
+    for(const [id,amount] of accounts){
+      const delta=amount-(histories.get(id)||0n);
+      if(delta){mismatchedAccounts++;historyDifference+=delta;}
+    }
+    return {balance,escrow,issued,difference:balance+escrow-issued,mismatchedAccounts,historyDifference};
   }
 }
 module.exports={PredictionStore,validSnapshot};

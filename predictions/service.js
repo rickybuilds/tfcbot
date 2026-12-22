@@ -314,19 +314,33 @@ class PredictionsService {
     return stats;
   }
   async initialize() {
+    this.recoveryPending=true;
     this.tick();
+    const interrupted=[];
     for(const m of this.store.markets())if(["open","countdown"].includes(m.state)&&m.closes_at==null){
       this.store.markReview(m.id,"restart: connection/terms history requires owner review");this.db.prepare("UPDATE prediction_markets SET phase='unknown' WHERE id=?").run(m.id);
+      interrupted.push(m.id);
     }
     this.reconcileCompletedMatches();
-    this.store.assertAccounting();
-    await this.retryPendingCards();
-    this.queueSettlementReceipts();
+    // Roster reads and deadline enforcement must survive failed accounting.
     if(!this.timer){let cycle=0;this.timer=setInterval(()=>{
       try{this.tick();}catch{this.logger.warn?.("[predictions] deadline maintenance unavailable; will retry");}
       Promise.resolve().then(()=>this.pollRosters()).catch(()=>this.logger.warn?.("[predictions] roster scan unavailable; will retry"));
-      if(++cycle%15===0){this.reconcileCompletedMatches();this.queueSettlementReceipts();Promise.resolve().then(()=>this.retryPendingCards()).catch(()=>this.logger.warn?.("[predictions] card retry unavailable"));}
+      if(++cycle%15===0){
+        if(!this.recoveryPending){this.reconcileCompletedMatches();this.queueSettlementReceipts();}
+        Promise.resolve().then(()=>this.retryPendingCards()).catch(()=>this.logger.warn?.("[predictions] card retry unavailable"));
+      }
     },1000);this.timer.unref?.();}
+    try{
+      this.store.assertAccounting();
+      await this.retryPendingCards();
+      this.queueSettlementReceipts();
+      this.recoveryPending=false;
+    }catch(error){
+      this.store.setMetadata("paused","1");
+      for(const m of this.store.markets())if(m.state==="countdown")this.refreshCard(m.id);
+      throw error;
+    }finally{for(const id of interrupted)this.refreshCard(id);}
   }
   assertCanDeleteMatch(matchId) {
     const all=this.store.markets().filter(m=>m.match_id===String(matchId));
@@ -364,7 +378,8 @@ class PredictionsService {
     })();
   }
   cardPayload(m) {
-    const payload=JSON.parse(this.store.metadata(`card_payload:${m.id}`,"{}")),update=require("./messages").cardUpdate(m,this.clock());
+    const paused=this.store.metadata("paused","0")==="1";
+    const payload=JSON.parse(this.store.metadata(`card_payload:${m.id}`,"{}")),update=require("./messages").cardUpdate({...m,paused},this.clock());
     const heading=payload.content?`${payload.content}\n`:payload.embeds?.length?"":`Match ${m.match_id}\nBlue / Team 1: ${m.snapshot.blueIds.map(id=>`<@${id}>`).join(", ")}\nRed / Team 2: ${m.snapshot.redIds.map(id=>`<@${id}>`).join(", ")}\n`;
     const notice=m.state==="open"&&this.rosterNotices.get(m.id);
     return {...payload,...update,content:heading+update.content+(notice?"\n"+notice:""),allowedMentions:{parse:[]}};

@@ -208,10 +208,15 @@ async function confirm(service,i,token) {
       service.store.entry(inner,{kind:"retain_history",entryKey:"retain",marketId:m.id});
     }
     if(p.action==="pause"||p.action==="resume"){
+      if(p.action==="resume")service.store.assertAccounting();
       service.store.setMetadata("paused",p.action==="pause"?"1":"0");service.store.entry(inner,{kind:p.action,entryKey:"pause"});
     }
     return {content:`Owner action completed: ${p.action}.`};
   });
+  if(["pause","resume"].includes(p.action)){
+    if(p.action==="resume")service.recoveryPending=false;
+    for(const market of service.store.markets())if(["open","countdown"].includes(market.state))service.refreshCard(market.id);
+  }
   if(["settle","correct","resolvebulk"].includes(p.action))service.queueSettlementReceipts();
   await privateReply(i,result);
   for(const target of p.action==="resolvebulk"?p.items.map(item=>item.target):[p.target]){
