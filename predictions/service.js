@@ -23,6 +23,8 @@ class PredictionsService {
     this.queryServerPhase=queryServerPhase||require("./phase").queryServerPhase;
     this.waitForRosterRetry=waitForRosterRetry||(()=>new Promise(resolve=>setTimeout(resolve,2000)));
     this.rosterSchedules=new Map();this.receiptJob=null;
+    this.rosterNotices=new Map();
+    this.joinReminders=new Map();
   }
   context(prefix="system",actorId="system",reason) {return {operationKey:`${prefix}:${randomUUID()}`,actorId,reason,now:this.clock()};}
   snapshotWithOdds(snapshot) {
@@ -107,13 +109,49 @@ class PredictionsService {
       return this.store.market(m.id);
     });
   }
+  updateRosterNotice(id,notice) {
+    if(this.rosterNotices.get(id)===notice)return;
+    this.rosterNotices.set(id,notice);
+    this.refreshCard(id);
+  }
+  trackMissingPlayer(m,player) {
+    if(!player||m.phase==="live"){this.joinReminders.delete(m.id);return;}
+    const now=this.clock(),previous=this.joinReminders.get(m.id);
+    if(previous?.player!==player){
+      this.joinReminders.set(m.id,{player,serverKey:m.snapshot.serverKey,due:now+60000});
+      return;
+    }
+    if(now<previous.due||!m.channel_id||!this.client)return;
+    previous.due=now+30000;
+    this.sendJoinReminder(m,previous).catch(()=>this.logger.warn?.(`[predictions] join reminder failed for market ${m.id}`));
+  }
+  async sendJoinReminder(m,reminder) {
+    const channel=await this.client.channels.fetch(m.channel_id);
+    const latest=this.store.market(m.id);
+    if(this.joinReminders.get(m.id)!==reminder||latest?.state!=="open"||latest.phase==="live")return;
+    await channel.send({
+      content:`<@${reminder.player}> please join the server for match ${m.match_id}. The bot detects 7/8 players. If you’re already in, please check your Steam link.`,
+      allowedMentions:{parse:[],users:[reminder.player]}
+    });
+  }
   maybeStart(serverKey,authoritative=false) {
     if(!this.knownServers.has(serverKey))return;
     for(const candidate of this.store.markets().filter(m=>m.state==="open"&&m.snapshot.serverKey===serverKey)){
       const m=this.refreshReadinessLinks(candidate.id);
-      if(sameMap(this.presence.state(serverKey).mapName,m.snapshot.mapName)&&rosterPresence([...m.snapshot.blueIds,...m.snapshot.redIds],m.snapshot.steamIdsByDiscordId,this.presence.get(serverKey)).allPresent){
+      const ids=[...m.snapshot.blueIds,...m.snapshot.redIds];
+      const {here,allPresent}=rosterPresence(ids,m.snapshot.steamIdsByDiscordId,this.presence.get(serverKey));
+      const mapReady=sameMap(this.presence.state(serverKey).mapName,m.snapshot.mapName);
+      if(authoritative)this.trackMissingPlayer(m,mapReady&&here.length===7?ids.find(id=>!here.includes(id)):null);
+      if(mapReady&&allPresent){
         if(!authoritative)return this.reconcileServer(serverKey);
+        this.rosterNotices.delete(m.id);
         this.store.startCountdown(m.id,this.clock());this.refreshCard(m.id);
+      }else if(authoritative){
+        const missing=ids.filter(id=>!here.includes(id)).map(id=>`<@${id}>`);
+        const lines=[`**Roster detected: ${here.length}/8**`];
+        if(missing.length)lines.push(`Waiting for: ${missing.join(", ")}`);
+        if(!mapReady)lines.push("Waiting for the voted map to load.");
+        this.updateRosterNotice(m.id,lines.join("\n"));
       }
     }
   }
@@ -121,13 +159,19 @@ class PredictionsService {
     const m=this.store.latest(matchId);
     if(!m||m.snapshot.serverKey!==serverKey||!["open","countdown"].includes(m.state))return;
     const now=this.clock();
+    this.joinReminders.delete(m.id);
     this.rosterSchedules.set(serverKey,{requestedAt:now,notBefore:now+15000,nextAt:now+15000});
     this.knownServers.delete(serverKey);
     this.presence.beginQuery(serverKey); // Invalidate a response from before the restart.
   }
   rosterCheckDeferred(serverKey) {return this.clock()<(this.rosterSchedules.get(serverKey)?.notBefore||0);}
   async pollRosters() {
-    const keys=new Set(this.store.markets().filter(m=>["open","countdown"].includes(m.state)).map(m=>m.snapshot.serverKey));
+    const active=this.store.markets().filter(m=>["open","countdown"].includes(m.state));
+    for(const id of this.rosterNotices.keys())if(!active.some(m=>m.id===id&&m.state==="open")){
+      this.rosterNotices.delete(id);
+      this.joinReminders.delete(id);
+    }
+    const keys=new Set(active.map(m=>m.snapshot.serverKey));
     await Promise.all([...keys].filter(key=>this.clock()>=(this.rosterSchedules.get(key)?.nextAt||0)).map(key=>this.reconcileServer(key)));
   }
   async reconcileServer(serverKey) {
@@ -163,6 +207,10 @@ class PredictionsService {
         // later scheduled poll must still be able to confirm the map and eight.
         // An existing persisted deadline remains enforceable during an outage.
         this.logger.warn?.(`[predictions] roster reconciliation failed for ${serverKey}: ${reason}`);
+        for(const m of this.store.markets())if(m.state==="open"&&m.snapshot.serverKey===serverKey){
+          this.joinReminders.delete(m.id);
+          this.updateRosterNotice(m.id,"Couldn’t verify the server roster. Retrying…");
+        }
       }
      }
     })();
@@ -170,7 +218,10 @@ class PredictionsService {
       this.inflight.delete(serverKey);
       if(this.rosterSchedules.get(serverKey)===schedule){
         const now=this.clock(),twoMinutes=schedule?.requestedAt!=null?schedule.requestedAt+120000:null;
-        this.rosterSchedules.set(serverKey,{...schedule,nextAt:twoMinutes!=null?(now<twoMinutes?twoMinutes:now+60000):now+15000});
+        let nextAt=twoMinutes!=null?(now<twoMinutes?twoMinutes:now+60000):now+15000;
+        for(const reminder of this.joinReminders.values())if(reminder.serverKey===serverKey)
+          nextAt=Math.min(nextAt,now+15000,reminder.due>now?reminder.due:Infinity);
+        this.rosterSchedules.set(serverKey,{...schedule,nextAt});
       }
     }
   }
@@ -315,7 +366,8 @@ class PredictionsService {
   cardPayload(m) {
     const payload=JSON.parse(this.store.metadata(`card_payload:${m.id}`,"{}")),update=require("./messages").cardUpdate(m,this.clock());
     const heading=payload.content?`${payload.content}\n`:payload.embeds?.length?"":`Match ${m.match_id}\nBlue / Team 1: ${m.snapshot.blueIds.map(id=>`<@${id}>`).join(", ")}\nRed / Team 2: ${m.snapshot.redIds.map(id=>`<@${id}>`).join(", ")}\n`;
-    return {...payload,...update,content:heading+update.content,allowedMentions:{parse:[]}};
+    const notice=m.state==="open"&&this.rosterNotices.get(m.id);
+    return {...payload,...update,content:heading+update.content+(notice?"\n"+notice:""),allowedMentions:{parse:[]}};
   }
   cardNonce(m) {return createHash("sha256").update(`${m.id}:${m.match_id}:${m.revision}:${m.opened_at}`).digest("hex").slice(0,24);}
   publishCard(id,channel) {
