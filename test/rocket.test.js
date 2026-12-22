@@ -27,6 +27,7 @@ test('shared flight hides the result and auto targets, manual payout is idempote
  assert.equal(store.loanStatus('a').wagered,'0');
  assert.throws(()=>rocket.visit(a,bet(),3000),/already joined/);
  const view=rocket.visit(b,bet(),4000);
+ assert.equal(store.assertAccounting(),true);
  assert.equal(view.id,round.id);
  assert.equal(view.launch,16000);
  assert.equal(view.players.length,2);
