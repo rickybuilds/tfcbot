@@ -2,7 +2,7 @@
 const numbers=[4,5,6,8,9,10];
 function wager(g,{guildId,channelId,userId,kind,number=null,stake,context:ctx}){
  g.stake(stake,g.crapsMaxStake);number=number==null?null:Number(number);
- if(!['field','prop','anycraps','anyseven','horn','fire','come','dontcome','hardway','lay'].includes(kind)||kind==='prop'&&![2,3,11,12].includes(number)||kind==='hardway'&&![4,6,8,10].includes(number)||kind==='lay'&&!numbers.includes(number))throw new Error('Choose a valid craps wager');
+ if(!['field','prop','anycraps','anyseven','horn','fire','come','dontcome','hardway','lay','buy'].includes(kind)||kind==='prop'&&![2,3,11,12].includes(number)||kind==='hardway'&&![4,6,8,10].includes(number)||kind==='buy'&&![4,5,9,10].includes(number)||kind==='lay'&&!numbers.includes(number))throw new Error('Choose a valid craps wager');
  if(kind==='horn'&&stake%4!==0)throw new Error('Craps horn stake must be a multiple of 4');
  return g.store.operation(ctx,`craps-wager:${guildId}:${channelId}:${userId}:${kind}:${number}:${stake}`,()=>{
   g.checkPause();const round=g.crapsStatus({guildId,channelId});if(!round)throw new Error('Craps table has no active round');
@@ -12,7 +12,7 @@ function wager(g,{guildId,channelId,userId,kind,number=null,stake,context:ctx}){
    if(hand.started||round.state!=='open')throw new Error('Craps fire bets must be placed before the shooter establishes their first point');
    if(g.store.db.prepare("SELECT 1 FROM point_craps_wagers WHERE round_id=? AND user_id=? AND kind='fire' AND status='active'").get(round.id,String(userId)))throw new Error('Craps fire bet already exists');
   }
-  if(['hardway','lay'].includes(kind)&&g.store.db.prepare("SELECT 1 FROM point_craps_wagers WHERE round_id=? AND user_id=? AND kind=? AND number=? AND status='active'").get(round.id,String(userId),kind,number))throw new Error('Craps wager already exists on that number');
+  if(['hardway','lay','buy'].includes(kind)&&g.store.db.prepare("SELECT 1 FROM point_craps_wagers WHERE round_id=? AND user_id=? AND kind=? AND number=? AND status='active'").get(round.id,String(userId),kind,number))throw new Error('Craps wager already exists on that number');
   g.store.change(userId,-stake,ctx,{kind:'game_stake',entryKey:'stake',metadata:{game:'craps',roundId:round.id,kind,number}});
   const id=Number(g.store.db.prepare("INSERT INTO point_craps_wagers(round_id,user_id,kind,number,stake) VALUES (?,?,?,?,?)").run(round.id,String(userId),kind,number,stake).lastInsertRowid);
   return {id,kind,number,stake};
@@ -39,7 +39,7 @@ function settle(g,round,dice,ctx){
   if(b.kind==='anyseven')returned=sum===7?b.stake*5:0;
   if(b.kind==='anycraps')returned=[2,3,12].includes(sum)?b.stake*8:0;
   if(b.kind==='horn')returned=[2,12].includes(sum)?b.stake/4*31:[3,11].includes(sum)?b.stake/4*16:0;
-  if(['hardway','lay'].includes(b.kind)){
+  if(['hardway','lay','buy'].includes(b.kind)){
    const active=b.working==='on'||b.working==='auto'&&(b.kind==='lay'||round.state==='point');
    if(!active)continue;
    if(b.kind==='hardway'){
@@ -49,6 +49,12 @@ function settle(g,round,dice,ctx){
      g.store.change(b.user_id,profit,ctx,{profit,kind:'game_payout',entryKey:`wager-profit:${b.id}`,metadata:{game:'craps',roundId:round.id,wagerId:b.id}});
      g.store.entry(ctx,{kind:'house_funding',amount:profit,entryKey:`wager-fund:${b.id}`,metadata:{game:'craps',roundId:round.id,wagerId:b.id}});
      out.push({userId:b.user_id,kind:b.kind,number:b.number,stake:b.stake,profit});
+    }
+   }else if(b.kind==='buy'){
+    if(sum===7)returned=0;
+    else if(sum===b.number){
+     const profit=Math.floor(b.stake*([4,10].includes(b.number)?2:1.5));
+     returned=b.stake+profit-Math.ceil(b.stake/20);
     }
    }else if(sum===b.number)returned=0;
    else if(sum===7){const [n,d]=[4,10].includes(b.number)?[1,2]:[5,9].includes(b.number)?[2,3]:[5,6];const profit=Math.floor(b.stake*n/d);returned=b.stake+Math.max(0,profit-Math.ceil(profit/20));}
@@ -66,12 +72,12 @@ function settle(g,round,dice,ctx){
   if(returned)g.store.change(b.user_id,returned,ctx,{profit:Math.max(0,returned-b.stake),kind:'game_payout',entryKey:`wager-pay:${b.id}`,metadata:{game:'craps',roundId:round.id,wagerId:b.id,kind:b.kind}});
   const difference=returned-b.stake;if(difference)g.store.entry(ctx,{kind:difference>0?'house_funding':'house_collection',amount:Math.abs(difference),entryKey:`wager-house:${b.id}`,metadata:{game:'craps',roundId:round.id,wagerId:b.id}});
   g.store.db.prepare("UPDATE point_craps_wagers SET status='settled' WHERE id=?").run(b.id);
-  out.push({userId:b.user_id,kind:b.kind,number:b.number,stake:b.stake,returned});
+  out.push({userId:b.user_id,kind:b.kind,number:b.number,stake:b.stake,working:b.working,returned});
  }
  return out;
 }
 function working(g,{guildId,channelId,userId,kind,number,working,context:ctx}){
- if(!['on','off','auto'].includes(working)||!['place','hardway','lay','odds_pass','odds_dont','odds_come','odds_dontcome'].includes(kind))throw new Error('Choose a valid craps wager and on, off, or auto');
+ if(!['on','off','auto'].includes(working)||!['place','hardway','lay','buy','odds_pass','odds_dont','odds_come','odds_dontcome'].includes(kind))throw new Error('Choose a valid craps wager and on, off, or auto');
  return g.store.operation(ctx,`craps-working:${guildId}:${channelId}:${userId}:${kind}:${number}:${working}`,()=>{
   const round=g.crapsStatus({guildId,channelId});
   if(kind==='place'){
@@ -95,8 +101,6 @@ function odds(g,{guildId,channelId,userId,target,number=null,stake,context:ctx})
    parent=g.store.db.prepare("SELECT * FROM point_craps_wagers WHERE round_id=? AND user_id=? AND kind=? AND number=? AND phase='point' AND status='active' ORDER BY id LIMIT 1").get(round.id,String(userId),target,Number(number));
    if(!parent)throw new Error('Craps odds require your established come bet on that number');point=parent.number;
   }
-  const limit=30*parent.stake;
-  if(stake>limit)throw new Error(`Craps odds are limited to 30× your base bet (${limit} pts on this bet).`);
   const kind=`odds_${target}`;
   if(g.store.db.prepare("SELECT 1 FROM point_craps_wagers WHERE round_id=? AND user_id=? AND kind=? AND number=? AND status='active'").get(round.id,String(userId),kind,point))throw new Error('Craps odds already exist on that bet');
   g.store.change(userId,-stake,ctx,{kind:'game_stake',entryKey:'stake',metadata:{game:'craps',roundId:round.id,kind,number:point}});
@@ -105,7 +109,7 @@ function odds(g,{guildId,channelId,userId,target,number=null,stake,context:ctx})
  });
 }
 function take(g,{guildId,channelId,userId,kind,number,context:ctx}){
- if(!['field','prop','anycraps','anyseven','horn','fire','hardway','lay','dontcome','odds_pass','odds_dont','odds_come','odds_dontcome'].includes(kind))throw new Error('Craps wager cannot be taken down');
+ if(!['field','prop','anycraps','anyseven','horn','fire','hardway','lay','buy','dontcome','odds_pass','odds_dont','odds_come','odds_dontcome'].includes(kind))throw new Error('Craps wager cannot be taken down');
  return g.store.operation(ctx,`craps-take-wager:${guildId}:${channelId}:${userId}:${kind}:${number}`,()=>{
   const round=g.crapsStatus({guildId,channelId});
   const bets=round?g.store.db.prepare("SELECT * FROM point_craps_wagers WHERE round_id=? AND user_id=? AND kind=? AND status='active' ORDER BY id").all(round.id,String(userId),kind):[];

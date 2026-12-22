@@ -48,9 +48,12 @@
 <div id="table" hidden>
 <div class="table-nav"><button id="back">‹ Craps room</button><h2 id="table-title" tabindex="-1"></h2></div>
 <section class="rail"><strong id="phase"></strong></section>
-<section class="tools">
-  <div><small>Choose your chip · Odds up to 30× the base bet (1,000 pts max)</small><div id="chips"></div><label>Custom chip <input id="craps-chip" type="number" inputmode="numeric" min="1" max="1000" step="1" value="10" required></label></div>
-</section>
+<aside class="craps-side craps-controls">
+  <small>Shooter</small><strong id="craps-shooter"></strong>
+  <h2>Choose your chip</h2>
+  <div><div id="chips"></div><label>Custom chip <input id="craps-chip" type="number" inputmode="numeric" min="1" step="1" value="10" required></label></div>
+  <small>No table limit · Buy wins pay true odds less 5% of your stake, rounded up to a whole point.</small>
+</aside>
 <p id="notice" role="status">Opening your table…</p>
 <section class="felt craps-felt" aria-label="Craps betting felt">
   <div class="craps-main">
@@ -68,6 +71,10 @@
     </div>
   </section>
 </section>
+<aside class="craps-side craps-recent">
+  <h2>Last 10 rolls</h2><small>Your net points per bet</small>
+  <div id="craps-history"></div>
+</aside>
 <section class="wagers"><h2>Your wagers</h2><ul id="bets"></ul><button id="craps-cancel" hidden>Cancel round and refund wagers</button></section></div>
 <section id="blackjack" class="casino-game" aria-labelledby="bj-title" hidden>
   <h2 id="bj-title">Blackjack</h2>

@@ -3,13 +3,13 @@ const {ModalBuilder,TextInputBuilder,TextInputStyle,ActionRowBuilder}=require('d
 const nums=[4,5,6,8,9,10];
 const option=(label,value)=>({label,value});
 const groups=[
- [option('Pass line','pass'),option("Don't pass",'dont'),option('Come','come'),option("Don't come",'dontcome'),...nums.map(n=>option(`Place ${n}`,`place_${n}`))],
+ [option('Pass line','pass'),option("Don't pass",'dont'),option('Come','come'),option("Don't come",'dontcome'),...[4,5,9,10].map(n=>option(`Buy ${n}`,`buy_${n}`)),...nums.map(n=>option(`Place ${n}`,`place_${n}`))],
  [option('Field','field'),option('Any craps (2, 3, 12)','anycraps'),option('Any seven','anyseven'),option('Horn (2, 3, 11, 12)','horn'),option('Fire bet','fire'),...[4,6,8,10].map(n=>option(`Hard ${n}`,`hardway_${n}`)),...nums.map(n=>option(`Lay ${n}`,`lay_${n}`)),...[2,3,11,12].map(n=>option(`Roll ${n}`,`prop_${n}`))],
  [option('Pass odds','odds_pass'),option("Don't pass odds",'odds_dont'),...nums.map(n=>option(`Come odds ${n}`,`odds_come_${n}`)),...nums.map(n=>option(`Don't come odds ${n}`,`odds_dontcome_${n}`))]
 ];
 const options=new Map(groups.flat().map(x=>[x.value,x.label]));
 function panel(){return {content:'🎲 **Craps table** — choose a wager below, then enter your stake. Use Roll Dice when ready. Use `!craps status` to see all bets.',allowedMentions:{parse:[]},components:[
- ...groups.map((list,index)=>({type:1,components:[{type:3,custom_id:`point-craps:choose:${index}`,placeholder:['Line and place bets','Field, hardways, lays and propositions','Odds bets'][index],min_values:1,max_values:1,options:list}]})),
+ ...groups.map((list,index)=>({type:1,components:[{type:3,custom_id:`point-craps:choose:${index}`,placeholder:['Line, place and buy bets','Field, hardways, lays and propositions','Odds bets'][index],min_values:1,max_values:1,options:list}]})),
  {type:1,components:[{type:2,style:1,label:'Roll Dice',custom_id:'point-craps:rolltable'},{type:2,style:2,label:'My Bets',custom_id:'point-craps:mybets'}]}
 ]};}
 async function handle(i,games,casinoChannelId,clock,rollText,refresh=async()=>{}){
@@ -20,7 +20,7 @@ async function handle(i,games,casinoChannelId,clock,rollText,refresh=async()=>{}
   if(/^point-craps:choose:[0-2]$/.test(id)&&i.isStringSelectMenu?.()){
    const token=i.values?.[0],group=Number(id.at(-1));if(!groups[group].some(x=>x.value===token))throw new Error('Choose a valid craps wager');
    const r=games.crapsStatus(table);if(!r&&!['pass','dont'].includes(token))throw new Error('Craps table is empty. Start with pass or don’t pass.');
-   const label=token==='horn'?`Stake (multiple of 4, up to ${games.crapsMaxStake})`:`Stake (1–${games.crapsMaxStake} points)`;
+   const label=token==='horn'?'Stake (multiple of 4)':'Stake in whole points';
    const modal=new ModalBuilder().setCustomId(`point-craps:stake:${r?.id||0}:${r?.roll_version||0}:${token}`).setTitle(options.get(token)).addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('stake').setLabel(label).setStyle(TextInputStyle.Short).setRequired(true).setMinLength(1).setMaxLength(String(games.crapsMaxStake).length)));
    await i.showModal(modal);return true;
   }
