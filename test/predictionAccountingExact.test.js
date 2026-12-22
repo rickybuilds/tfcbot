@@ -24,3 +24,15 @@ test('exact accounting still rejects mismatched issuance and individual account 
  s.db.prepare('UPDATE prediction_accounts SET balance=balance+1 WHERE discord_id=?').run('u');assert.throws(()=>s.assertAccounting(),/invariant/i);
  s.db.prepare('UPDATE prediction_accounts SET balance=balance-1 WHERE discord_id=?').run('v');assert.throws(()=>s.assertAccounting(),/history/i);
 });
+
+test('read-only breakdown isolates a 200 point surplus from 100 held in a match',t=>{
+ const s=setup(t);
+ const m=s.createMarket({matchId:'TRACE',blueIds:['b1','b2','b3','b4'],redIds:['r1','r2','r3','r4'],offenseIds:[],serverKey:'east',mapName:'shutdown2'},context());
+ s.placeBet({marketRef:{marketId:m.id,revision:1},discordId:'u',pick:'blue',stake:100,context:context()});
+ s.change('u',200,context(),{kind:'game_payout',entryKey:'payout',metadata:{game:'craps'}});
+ s.db.pragma('query_only=ON');
+ const {report,rows}=require('../tools/predictionAccounting').audit(s.db);
+ assert.equal(report.difference,200n);
+ assert.equal(report.mismatchedAccounts,0);
+ assert.deepEqual(Object.fromEntries(rows),{'match TRACE revision 1':{difference:0n,held:100n},craps:{difference:200n,held:0n}});
+});
