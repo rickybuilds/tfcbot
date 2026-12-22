@@ -36,3 +36,18 @@ test('read-only breakdown isolates a 200 point surplus from 100 held in a match'
  assert.equal(report.mismatchedAccounts,0);
  assert.deepEqual(Object.fromEntries(rows),{'match TRACE revision 1':{difference:0n,held:100n},craps:{difference:200n,held:0n}});
 });
+
+test('poker audit separates a pending hand from an unmatched payout and ignores settled hands',t=>{
+ const s=setup(t);
+ const {PointGames}=require('../predictions/games');
+ const {play}=require('../predictions/arcade');
+ const games=new PointGames(s,{randomInt:()=>0});
+ const start=()=>play(games,'poker','u',{action:'start',stake:100},context());
+ const round=start();
+ play(games,'poker','u',{action:'draw',version:round.version,hold:Array(5).fill(true)},context());
+ start();
+ s.change('u',200,context(),{kind:'game_payout',entryKey:'payout',metadata:{game:'poker'}});
+ s.db.pragma('query_only=ON');
+ const {poker}=require('../tools/predictionAccounting').audit(s.db);
+ assert.deepEqual(poker.map(h=>[h.debited,h.held,h.difference]),[[100n,100n,0n],[0n,0n,200n]]);
+});
