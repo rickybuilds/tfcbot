@@ -10,18 +10,21 @@ function pokerHands(db){
     return hands.get(key);
   }
   const operations=new Map();
+  const deals=new Map();
   for(const row of db.prepare(`SELECT id,operation_key,kind,amount,metadata
     FROM prediction_transactions WHERE json_valid(metadata) AND
     (json_extract(metadata,'$.game')='poker' OR json_extract(metadata,'$.result.game')='poker'
      OR (kind='operation' AND json_extract(metadata,'$.scope') LIKE '["poker",%'))
     ORDER BY id`).safeIntegers().iterate()){
+    if(row.kind==="game_stake")deals.set(String(row.id),row.operation_key);
     if(!operations.has(row.operation_key))operations.set(row.operation_key,[]);
     operations.get(row.operation_key).push(row);
   }
   for(const [key,rows] of operations){
     const result=rows.find(r=>r.kind==="operation");
     const scope=result?JSON.parse(JSON.parse(result.metadata).scope):[];
-    const h=hand(scope[2]==="draw"?scope[3]:key);
+    const original=rows.map(r=>JSON.parse(r.metadata)).find(m=>m.originalTransaction)?.originalTransaction;
+    const h=hand(deals.get(String(original))??(scope[2]==="draw"?scope[3]:key));
     if(scope[2]==="draw"){
       h.draws++;
       const {stake,returned}=JSON.parse(result.metadata).result;
@@ -103,4 +106,4 @@ if(require.main===module){
     if(report.difference||report.mismatchedAccounts)process.exitCode=1;
   }finally{db.close();}
 }
-module.exports={audit};
+module.exports={audit,pokerHands};

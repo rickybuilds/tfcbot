@@ -51,3 +51,40 @@ test('poker audit separates a pending hand from an unmatched payout and ignores 
  const {poker}=require('../tools/predictionAccounting').audit(s.db);
  assert.deepEqual(poker.map(h=>[h.debited,h.held,h.difference]),[[100n,100n,0n],[0n,0n,200n]]);
 });
+
+test('Poker recovery verifies both refunds, preserves balances and runs once',t=>{
+ const s=setup(t);
+ const {PointGames}=require('../predictions/games');
+ const {play}=require('../predictions/arcade');
+ const {repair}=require('../tools/reconcilePokerRefunds');
+ const games=new PointGames(s,{randomInt:()=>0});
+ function next(id){
+   s.db.prepare("INSERT INTO prediction_transactions(id,kind,amount,operation_key,entry_key,actor_id,created_at) VALUES (?,'marker',0,?,'marker','system',1)").run(id-1,String(id));
+ }
+ for(const id of ['a','b'])s.ensureAccount(id,context());
+ next(68323);
+ const round=play(games,'poker','b',{action:'start',stake:100},context());
+ play(games,'poker','b',{action:'draw',version:round.version,hold:Array(5).fill(true)},context());
+ next(69551);
+ play(games,'poker','a',{action:'start',stake:100},context());
+ next(71401);
+ for(const [id,user] of [[69551,'a'],[68323,'b']]){
+   const ctx={...context(),operationKey:'poker-recovery:'+id};
+   s.operation(ctx,'poker-refund:'+id,()=>{
+     s.change(user,100,ctx,{kind:'game_payout',entryKey:'refund',metadata:{game:'poker',refund:true,originalTransaction:id}});
+     return {refunded:100};
+   });
+ }
+ const before=['a','b'].map(id=>s.account(id));
+ assert.match(repair(s.db),/Verified/);
+ assert.equal(s.accountingReport().difference,200n);
+ const saved=s.metadata('casino:poker:a');
+ s.setMetadata('casino:poker:a',JSON.stringify({version:'different',stake:100}));
+ assert.throws(()=>repair(s.db,true),/Unverified/);
+ s.setMetadata('casino:poker:a',saved);
+ assert.match(repair(s.db,true),/passed/);
+ assert.equal(s.assertAccounting(),true);
+ assert.equal(s.metadata('casino:poker:a'),'null');
+ assert.match(repair(s.db,true),/Already/);
+ assert.deepEqual(['a','b'].map(id=>s.account(id)),before);
+});
