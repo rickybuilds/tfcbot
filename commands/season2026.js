@@ -2,6 +2,8 @@
 // The preview path can only reply in the configured private channel.
 // Nothing starts without explicit configuration. No delivery on bot startup.
 const {
+  EmbedBuilder,
+  escapeMarkdown,
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
@@ -143,41 +145,124 @@ function reviewRead(file) {
     req.setTimeout(10000, () => req.destroy(Error("timeout")));
   });
 }
-function personal(id, p, preview) {
+const fmt = (n) => n.toLocaleString("en-US");
+const field = (name, value) => ({ name, value: String(value), inline: true });
+const brand = (color = 0xff8626) =>
+  new EmbedBuilder()
+    .setColor(color)
+    .setAuthor({ name: "NONAME PUGS   //   WRAPPED 2026" });
+
+// Repeated private previews cycle facts independently for each player.
+const nextFact = new Map();
+function observation(id, p) {
+  const { seconds, games, winsStreak } = p.stats;
+  const facts = [];
+  if (seconds >= 86400) {
+    const days = (seconds / 86400).toFixed(1);
+    facts.push(
+      "Your logged playtime adds up to **" +
+        days +
+        (days === "1.0" ? " full day" : " full days") +
+        "** of NoName.",
+    );
+  }
+  if (p.days?.[1] >= 2 && p.days[1] <= games) {
+    const date = new Date(p.days[0] + "T00:00:00Z");
+    if (Number.isFinite(date.valueOf())) {
+      const day = date.toLocaleDateString("en-US", {
+        month: "long",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+      facts.push(
+        "On " +
+          day +
+          ", “one more game” turned into **" +
+          fmt(p.days[1]) +
+          " pickups**.",
+      );
+    }
+  }
+  if (winsStreak >= 3 && winsStreak <= p.stats.wins)
+    facts.push(
+      "At your hottest, you won **" + fmt(winsStreak) + " pickups in a row**.",
+    );
+  const map = p.social?.mapsgames;
+  if (map?.[1] >= 2 && map[1] <= games)
+    facts.push(
+      "You played **" +
+        fmt(map[1]) +
+        " pickups** on " +
+        "\x60" +
+        String(map[0]).replace(/[^a-zA-Z0-9_.-]/g, "") +
+        "\x60 alone.",
+    );
+  if (!facts.length)
+    return games === 1
+      ? "One pickup was enough to put you in the 2026 roll call."
+      : "You came back for **" +
+          fmt(games - 1) +
+          (games === 2 ? " more pickup" : " more pickups") +
+          "** after your first.";
+  const index = (nextFact.get(id) || 0) % facts.length;
+  nextFact.set(id, index + 1);
+  return facts[index];
+}
+
+function personal(id, p, preview, avatar) {
   const { games, wins = 0, losses = 0, ties = 0, seconds = 0 } = p.stats;
   if (!games || wins + losses + ties !== games || +p.period.year !== 2026)
     throw Error("record");
-  const name = String(p.name)
-    .replace(/[*_~\x60@<>|\r\n]/g, "")
-    .slice(0, 64);
+  const name = escapeMarkdown(
+    String(p.name)
+      .replace(/[\r\n@<>]/g, "")
+      .slice(0, 64),
+  );
+  const map = p.social?.mapsgames?.[0];
+  const embed = brand()
+    .setTitle(name + ", your 2026 Wrapped is here.")
+    .setDescription(
+      "You played the pickups. You captured the flags. You blamed the bot.\n**We kept the receipts.**",
+    )
+    .addFields(
+      field("PICKUPS", "**" + fmt(games) + "**"),
+      field("WIN RATE", "**" + ((100 * wins) / games).toFixed(1) + "%**"),
+      field(
+        "TIME LOGGED",
+        seconds ? "**" + (seconds / 3600).toFixed(1) + " h**" : "—",
+      ),
+      {
+        name: "YOUR RECORD",
+        value:
+          "🟢 **" +
+          fmt(wins) +
+          " W**　 🔴 **" +
+          fmt(losses) +
+          " L**　 ⚪ **" +
+          fmt(ties) +
+          " T**",
+      },
+    );
+  if (map)
+    embed.addFields({
+      name: "MOST PLAYED MAP",
+      value: "\x60" + String(map).replace(/[^a-zA-Z0-9_.-]/g, "") + "\x60",
+    });
+  embed.addFields({
+    name: "YOUR YEAR IN NUMBERS",
+    value:
+      observation(id, p) +
+      "\n\n*Thanks for making NoName what it is. See you in the flag room in 2027.* 🧡",
+  });
+  if (avatar) embed.setThumbnail(avatar);
   return {
     ...safe,
-    content:
-      (preview ? "**REHEARSAL · DM preview only**\n" : "") +
-      "**" +
-      name +
-      ", your 2026 Wrapped is here!**\n\n" +
-      "You played the pickups. You captured the flags. You blamed the bot. We kept the receipts.\n\n" +
-      "**" +
-      games +
-      " " +
-      (games === 1 ? "pickup" : "pickups") +
-      "** · " +
-      wins +
-      " W / " +
-      losses +
-      " L / " +
-      ties +
-      " T" +
-      (seconds ? " · " + (seconds / 3600).toFixed(1) + " hours logged" : "") +
-      (p.social?.mapsgames?.[0]
-        ? "\nMost played map · " +
-          String(p.social.mapsgames[0]).replace(/[^a-zA-Z0-9_.-]/g, "")
-        : "") +
-      "\n\nThanks for making NoName what it is. See you in the flag room in 2027. ❤️",
-    components: row(link("Watch my Wrapped", url(id, preview))),
+    ...(preview ? { content: "🔒 **PRIVATE REHEARSAL** · Personal DM preview" } : {}),
+    embeds: [embed],
+    components: row(link("Watch my 2026 Wrapped", url(id, preview)).setEmoji("▶️")),
   };
 }
+
 function announcement(preview) {
   return {
     ...safe,
@@ -185,16 +270,19 @@ function announcement(preview) {
       (preview ? "**REHEARSAL · announcement preview**\n" : "") +
       "**NoName Wrapped 2026 is here.**\nWe said we were keeping track. Here are the receipts.\n" +
       "Relive the records, rivalries and late nights on the new site. Use `!wrapped` for your own recap. Thanks for another year of pickups. ❤️",
-    components: row(link("Watch the server’s year", url("community", preview))),
+    components: row(
+      link("Watch the server’s year", url("community", preview)),
+      action("Show my 2026 Wrapped", "mine", ButtonStyle.Primary),
+    ),
   };
 }
-async function rehearse(id) {
+async function rehearse(id, avatar) {
   const [status, recap] = await Promise.all([
     reviewRead("status"),
     reviewRead("2026/" + id + ".json"),
   ]);
   const period = status.periods.find((p) => +p.year === 2026);
-  const demo = personal(id, recap.data, true);
+  const demo = personal(id, recap.data, true, avatar);
   return {
     ...safe,
     content:
@@ -209,6 +297,7 @@ async function rehearse(id) {
       (period.missingPlayerStats?.length ?? "unknown") +
       " missing player stats." +
       "\nDelivery disabled. No DMs or public posts.",
+    embeds: demo.embeds,
     components: [...demo.components, ...announcement(true).components],
   };
 }
@@ -234,7 +323,9 @@ async function deliver(client) {
         .get(guild)
         .members.fetch({ user: id, force: true });
       if (member.user.bot) throw Error("bot");
-      payload = personal(id, await publicRead(id), false);
+      payload = personal(id, await publicRead(id), false,
+        member.displayAvatarURL({ size: 128 }),
+      );
     } catch (error) {
       if (
         error.code !== 10007 &&
@@ -493,7 +584,9 @@ function register(reg, client) {
         op === "preview" ||
         (op === "launch" && (!admin || !live || !closed()))
       ) {
-        await m.reply(await rehearse(m.author.id));
+        await m.reply(await rehearse(m.author.id,
+          (m.member || m.author).displayAvatarURL({ size: 128 }),
+        ));
         return await m.reply(simulation(m.author.id));
       }
       if (!admin) return;
@@ -549,6 +642,28 @@ function register(reg, client) {
       return;
     const [, op, token] = i.customId.split(":");
     try {
+      if (op === "mine") {
+        const preview = i.channelId === room;
+        if (preview && !previewer(i, i.user.id)) return;
+        if (!preview && (!active() || i.channelId !== env.WRAPPED_UPDATES_CHANNEL))
+          return await i.reply({ flags: 64, content: "Wrapped is unavailable right now." });
+        await i.deferReply({ flags: 64 });
+        const id = i.user.id;
+        try {
+          const recap = preview
+            ? (await reviewRead("2026/" + id + ".json")).data
+            : await publicRead(id);
+          const avatar = i.member?.displayAvatarURL?.({ size: 128 }) ||
+            i.user.displayAvatarURL({ size: 128 });
+          return await i.editReply(personal(id, recap, preview, avatar));
+        } catch (error) {
+          return await i.editReply({
+            content: error.message === "absent"
+              ? "No 2026 pickups were found for your Discord account."
+              : "Couldn't load your Wrapped. Please try again later.",
+          });
+        }
+      }
       if (op === "demo") {
         if (!previewer(i, i.user.id) || token !== i.user.id) return;
         return await i.update(simulation(token, i.customId.split(":")[3]));
@@ -631,7 +746,7 @@ if (require.main === module) {
             true,
           )
         : await rehearse(id);
-      console.log(payload.content, url(id, true));
+      console.log(payload.content, payload.embeds[0].toJSON(), url(id, true));
     }
     if (directory) console.log(announcement(true).content);
   })().catch(() => {
