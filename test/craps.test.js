@@ -63,7 +63,7 @@ test('place bets validate timing, number, and stake and can be topped up or take
  assert.throws(()=>games.crapsPlace({...base,number:7,stake:6,context:ctx('invalid')}),/Choose/i);
  games.crapsPlace({...base,number:6,stake:7,context:ctx('place')});const topup={...base,number:6,stake:7,context:ctx('topup')};
  assert.equal(games.crapsPlace(topup).stake,14);assert.equal(games.crapsPlace(topup).stake,14);
- assert.throws(()=>games.crapsPlace({...base,number:6,stake:1000,context:ctx('too-much')}),/1000/);
+ assert.throws(()=>games.crapsPlace({...base,number:6,stake:1000,context:ctx('too-much')}),/Insufficient/);
  games.crapsPlace({...base,number:8,stake:20,context:ctx('place8')});assert.equal(store.account('a').balance,956);games.crapsTake({...base,number:6,context:ctx('take')});assert.equal(store.account('a').balance,970);assert.equal(store.assertAccounting(),true);
 });
 test('place bet rates round profit down and preserve held stake',t=>{
@@ -321,7 +321,7 @@ test('Activity shares table state, isolates private bets and checks duplicate an
  assert.throws(()=>play(games,b,old),/changed/);
  play(games,b,action(b,'bet','place_6',1000));
  assert.equal(state(games,b).balance,0);
- assert.throws(()=>play(games,b,action(b,'bet','place_6',10)),/1000/);
+ assert.throws(()=>play(games,b,action(b,'bet','place_6',10)),/Insufficient/);
  play(games,b,action(b,'take','place_6'));
  assert.equal(state(games,b).balance,1000);
  assert.equal(state(games,a).bets.length,1);
@@ -443,7 +443,7 @@ test('Activity places, refunds and settles Any Seven at four to one', t => {
  assert.equal(store.assertAccounting(),true);
 });
 
-test('odds are capped at 30 times the matching base wager',t=>{
+test('odds can exceed 30 times the matching base wager',t=>{
  for(const target of ['pass','dont','come','dontcome']){
   const {games,store}=setup(t,[2,3,3,3]);
   const b={guildId:'g',channelId:'c',userId:'a'};
@@ -456,11 +456,9 @@ test('odds are capped at 30 times the matching base wager',t=>{
   }
   const odds={...b,target,number:travel?6:null};
   const balance=store.account('a').balance;
-  assert.throws(()=>games.crapsOdds({...odds,stake:31,context:ctx('over')}),/30×/);
-  assert.equal(store.account('a').balance,balance);
-  games.crapsOdds({...odds,stake:30,context:ctx('max')});
+  games.crapsOdds({...odds,stake:31,context:ctx('max')});
   assert.throws(()=>games.crapsOdds({...odds,stake:1,context:ctx('extra')}),/already exist/);
-  assert.equal(store.account('a').balance,balance-30);
+  assert.equal(store.account('a').balance,balance-31);
  }
 });
 
@@ -474,4 +472,60 @@ test('taking down the Dont Come bar leaves a traveled six in place',t=>{
  games.crapsWager({...b,kind:'dontcome',stake:10,context:ctx('bar')});
  assert.equal(games.crapsTakeWager({...b,kind:'dontcome',number:null,context:ctx('take-bar')}).stake,10);
  assert.equal(games.crapsTakeWager({...b,kind:'dontcome',number:6,context:ctx('take-six')}).stake,5);
+});
+
+test('Buy settles at true odds less winning commission and supports exact replay',t=>{
+ for(const [number,profit] of [[4,39],[5,29],[9,29],[10,39]]){
+  const {games,store}=setup(t,[3,3,Math.floor(number/2),Math.ceil(number/2),3,4]);
+  const {play,state}=require('../activity/server');
+  const table={guildId:'g',channelId:'c',userId:'a'};
+  const view=()=>state(games,table);
+  const act=(action,pick,stake,working)=>play(games,table,{id:require('node:crypto').randomUUID(),revision:view().revision,action,pick,stake,working});
+  act('bet','pass',1);
+  act('roll');
+  assert.throws(()=>games.crapsWager({...table,kind:'buy',number:6,stake:20,context:ctx('bad')}),/valid/);
+  act('bet','buy_'+number,20,'on');
+  act('roll');
+  const [bet]=view().rollHistory[0].results;
+  assert.equal(bet.net,profit);
+  assert.equal(view().balance,999+profit);
+  act('bet',bet.pick,bet.stake,bet.working);
+  assert.equal(view().bets.find(b=>b.kind==='buy').working,'on');
+  act('roll');
+  assert.equal(view().rollHistory[0].results.find(b=>b.pick===bet.pick).net,-20);
+  assert.ok(state(games,{...table,userId:'b'}).rollHistory.every(r=>!r.results.length));
+  assert.equal(store.assertAccounting(),true);
+ }
+});
+
+test('existing capped tables preserve wagers and accept larger stakes after migration',t=>{
+ const {db,games}=setup(t,[3,4]);
+ const a={guildId:'g',channelId:'c',userId:'a'};
+ const r=games.crapsJoin({...a,pick:'pass',stake:1000,context:ctx('join')});
+ for(const table of ['point_craps_bets','point_craps_places','point_craps_wagers']){
+  const {sql}=db.prepare('SELECT sql FROM sqlite_master WHERE name=?').get(table);
+  db.exec('ALTER TABLE '+table+' RENAME TO prior');
+  db.exec(sql.replace('CHECK(stake >= 1)','CHECK(stake BETWEEN 1 AND 1000)'));
+  db.exec('INSERT INTO '+table+' SELECT * FROM prior; DROP TABLE prior');
+ }
+ new PredictionStore(db);
+ games.crapsRoll({...a,roundId:r.id,context:ctx('win')});
+ games.crapsJoin({...a,pick:'pass',stake:1500,context:ctx('again')});
+ assert.equal(games.store.account('a').balance,500);
+ assert.equal(games.store.assertAccounting(),true);
+});
+
+test('history retains ten rolls and records Place losses separately from live wins',t=>{
+ const {games}=setup(t,[2,2,...Array(10).fill([3,3]).flat(),3,4]);
+ const a={guildId:'g',channelId:'c',userId:'a'};
+ const r=games.crapsJoin({...a,pick:'pass',stake:10,context:ctx('start')});
+ const roll=i=>require('../predictions/crapsFelt').roll(games,a,r.id,ctx('roll'+i));
+ roll(0);
+ games.crapsPlace({...a,number:6,stake:60,context:ctx('place')});
+ for(let i=1;i<=11;i++)roll(i);
+ const history=require('../activity/server').state(games,a).rollHistory;
+ assert.equal(history.length,10);
+ assert.equal(history[0].results.find(b=>b.pick==='place_6').net,-60);
+ assert.equal(history[1].results[0].net,70);
+ assert.equal(history[1].results[0].pick,null);
 });

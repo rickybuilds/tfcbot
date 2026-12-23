@@ -404,3 +404,53 @@ header small{text-transform:uppercase;letter-spacing:.12em;font:bold 10px/1.3 sy
  .score-line{font-size:12px}
  .score-line canvas{width:19px}
 }
+
+.craps-side {
+  margin: 12px 0;
+  padding: 14px;
+  background: #162823;
+  border: 1px solid #39594d;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.craps-side h2 { color: #ffe19c; margin-bottom: 8px; }
+.craps-controls h2 { margin-top: 18px; }
+.craps-controls #craps-chip { width: 100%; }
+.craps-controls #chips { margin-bottom: 12px; }
+.craps-recent { max-height: 55vh; overflow: auto; }
+#craps-history section { padding: 9px 0; border-top: 1px solid #39594d; font-variant-numeric: tabular-nums; }
+#craps-history section div { margin-top: 5px; font-size: 14px; }
+#craps-history button { margin-top: 5px; padding: 5px 10px; font-size: 14px; color: #ffe19c; }
+#craps-history .win { color: #83e7ab; }
+#craps-history .loss { color: #ff9d91; }
+.buy-spacer { height: 46px; }
+.buy-spacer span {
+  display: grid;
+  place-items: center;
+  width: calc(200% + 4px);
+  height: 100%;
+  color: #ffe19c;
+  font: italic bold clamp(13px, 1.5vw, 21px) Georgia, serif;
+  text-align: center;
+  pointer-events: none;
+}
+#craps-rebet { background: #103f32; color: #ffe19c; }
+#craps-rebet:enabled:hover { background: #24684d; }
+#craps-rebet-choice { max-width: 100%; width: 170px; font-size: 14px; }
+@media (max-width: 500px) {
+  .buy-spacer span { width: 100%; }
+}
+@media (min-width: 1320px) {
+  main:has(#table:not([hidden])) { max-width: 1500px; padding-inline: 16px; }
+  main:has(#table:not([hidden])) > :not(#table) { max-width: 888px; margin-inline: auto; }
+  #table:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) 888px minmax(0,1fr);
+    column-gap: 16px;
+    align-items: start;
+  }
+  #table > * { grid-column: 2; }
+  #table .craps-side { grid-row: 4 / 6; position: sticky; top: 12px; margin: 0; max-height: calc(100vh - 24px); overflow: auto; }
+  #table .craps-controls { grid-column: 1; }
+  #table .craps-recent { grid-column: 3; }
+}

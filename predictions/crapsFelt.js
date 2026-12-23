@@ -69,7 +69,7 @@ function board(games, table, advancedRows, rollText) {
 function tray(games, table, chip, notice) {
   const {round, bets} = snapshot(games, table);
   const own = bets.filter(b => b.user_id === String(table.userId));
-  const selected = [5, 10, 25, 50, 100, 500, games.crapsMaxStake];
+  const selected = [5, 10, 25, 50, 100, 500, 1000];
   const controls = [...quick].map(([token, label]) => {
     const [kind, number] = token.split('_');
     const active = own.filter(b => b.kind === kind && (!number || b.number === Number(number)));
@@ -137,7 +137,12 @@ function roll(games, table, roundId, context) {
       "SELECT 1 FROM prediction_transactions WHERE operation_key=? AND entry_key='result'",
     ).get(context.operationKey);
     const result = games.crapsRoll({...table, roundId, context});
-    if (!replay) games.store.setMetadata(rollKey(table), JSON.stringify({...result, eventId: context.operationKey}));
+    if (!replay) {
+      const previous = JSON.parse(games.store.metadata(rollKey(table), 'null'));
+      const {history = [], ...prior} = previous || {};
+      const recent = previous ? [prior, ...history.slice(0, 8)] : [];
+      games.store.setMetadata(rollKey(table), JSON.stringify({...result, eventId: context.operationKey, history: recent}));
+    }
     return result;
   });
 }

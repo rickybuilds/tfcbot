@@ -30,6 +30,7 @@ test('poker holds cards across reopen and rejects stale draws',t=>{
  const {store,act}=table(t,'poker');
  const round=act(1);
  assert.deepEqual(current(store,'poker','a'),round);
+ assert.equal(store.assertAccounting(),true);
  assert.equal(store.loanStatus('a').wagered,'0');
  assert.throws(()=>act(2),/current hand/);
  const draw={action:'draw',version:round.version,hold:Array(5).fill(true)};
@@ -37,6 +38,7 @@ test('poker holds cards across reopen and rejects stale draws',t=>{
  assert.equal(act(3,draw).returned,500);
  assert.throws(()=>act(4,draw),/current hand/);
  assert.equal(store.account('a').balance,1490);
+ assert.equal(store.assertAccounting(),true);
  assert.equal(store.loanStatus('a').wagered,'10');
  assert.equal(recentGames(store,'poker')[0].outcome,'Straight flush');
 });
@@ -47,11 +49,13 @@ test('high-low pushes ties and locks in a win once',t=>{
  assert.equal(tie.value,10);
  const win=act(3,{action:'higher',version:tie.version});
  assert.equal(win.value,20);
+ assert.equal(store.assertAccounting(),true);
  assert.throws(()=>act(4,{action:'lower',version:tie.version}));
  const collect={action:'collect',version:win.version};
  act(5,collect);act(5,collect);
  assert.equal(store.account('a').balance,1010);
  assert.equal(current(store,'highlow','a'),null);
+ assert.equal(store.assertAccounting(),true);
 });
 test('poker recognizes ace-low straights, royals and qualifying pairs',()=>{
  assert.equal(pokerHand([12,0,1,2,16]),'Straight');

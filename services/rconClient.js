@@ -1,5 +1,5 @@
 // services/rconClient.js - UDP for GoldSrc RCON
-const Rcon = require("rcon");
+const Rcon = require("./goldSrcRcon");
 const rconCfgs = require("../config/rcon");
 
 /**
@@ -55,7 +55,12 @@ async function runRconCommand(serverKey, command, retries = 2, { raw = false } =
 
         conn.on("auth", () => conn.send(cmd));
         conn.on("response", (str) => { responses.push(str.trim()); setTimeout(finish, 300); });
-        conn.on("error", (err) => reject(err));
+        conn.on("error", (err) => {
+          if (done) return;
+          done = true;
+          try { conn.disconnect(); } catch {}
+          reject(err);
+        });
         conn.on("end", finish);
 
         conn.connect();
@@ -83,7 +88,9 @@ async function runRconCommand(serverKey, command, retries = 2, { raw = false } =
 
     const finish = async () => {
       if (resolved) return;
+      if (conn.fragments.size) return;
       resolved = true;
+      clearTimeout(timeout);
       clearTimeout(packetTimer);
       try { conn.disconnect(); } catch {}
       let fullResponse = responses.join("\n") || "No response from server";
@@ -126,6 +133,9 @@ async function runRconCommand(serverKey, command, retries = 2, { raw = false } =
     conn.on("error", (err) => {
       if (resolved) return;
       resolved = true;
+      clearTimeout(timeout);
+      clearTimeout(packetTimer);
+      try { conn.disconnect(); } catch {}
       if (attemptNum < retries && err.message.includes("ECONNREFUSED")) {
         const backoff = 3000 * attemptNum;
         setTimeout(() => attempt(attemptNum + 1).then(resolve).catch(reject), backoff);
@@ -139,7 +149,7 @@ async function runRconCommand(serverKey, command, retries = 2, { raw = false } =
     });
 
     // Global timeout
-    setTimeout(() => {
+    const timeout = setTimeout(() => {
       if (!resolved) {
         reject(new Error("RCON UDP timeout - server may be busy"));
         resolved = true;

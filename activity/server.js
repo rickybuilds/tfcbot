@@ -20,6 +20,28 @@ function nextShooter(players, current) {
   return players[(players.findIndex(player=>player.id===current)+1)%players.length].id;
 }
 
+function rollHistory(last, userId) {
+  if (!last) return [];
+  return [last, ...(last.history || [])].map(roll => {
+    const results = [];
+    function add(b, kind, pick, net) {
+      if (b.userId !== userId) return;
+      const name = options.get(pick) || kind;
+      results.push({name, stake:b.stake, net, pick, working:b.working});
+    }
+    for (const b of roll.lineResults || []) add(b,b.pick,b.pick,b.returned-b.stake);
+    for (const b of roll.placeLosses || []) add(b,'place','place_'+b.number,-b.stake);
+    for (const b of roll.placePayouts || []) add(b,'Place '+b.number,null,b.profit);
+    for (const b of roll.wagerResults || []) {
+      const numbered = ['buy','lay','hardway','prop','odds_come','odds_dontcome'].includes(b.kind);
+      const pick = b.kind + (numbered ? '_'+b.number : '');
+      // Winning hardways and Place bets stay on the felt.
+      add(b, options.get(pick) || b.kind, b.returned == null ? null : pick, b.profit ?? b.returned-b.stake);
+    }
+    return {dice:roll.dice, sum:roll.sum, results};
+  });
+}
+
 function state(games, table, players = [], now = Date.now()) {
   const {round, bets} = felt.snapshot(games, table);
   const fire=round&&games.store.db.prepare('SELECT made_mask, started FROM point_craps_fire_hands WHERE guild_id=? AND channel_id=? AND active=1').get(table.guildId,table.channelId);
@@ -37,6 +59,7 @@ function state(games, table, players = [], now = Date.now()) {
     shooter:yours, shooterName:players.find(player=>player.id===shooter)?.name ?? (shooter?'Another player':null),
     canRoll:!!round&&(yours||now-round.updated_at>=IDLE_MS&&bets.some(b=>b.user_id===table.userId)),
     canPass:yours&&!!nextShooter(players,shooter),
+    rollHistory: rollHistory(last, table.userId),
     dice: last?.dice || [],
     lastRoll: last ? {eventId: last.eventId, dice: last.dice, sum: last.sum, outcome: last.outcome, payout} : null,
     balance: games.store.account(table.userId)?.balance ?? 1000,
@@ -96,9 +119,17 @@ function play(games, table, body, players = []) {
       const shooterId=players.some(player=>player.id===reserved)?reserved:table.userId;
       return games.crapsJoin({...args, pick, shooterId});
     }
-    if (kind === 'place') return games.crapsPlace({...args, number});
-    if (kind === 'odds') return games.crapsOdds({...args, target, number: oddsNumber ? Number(oddsNumber) : null});
-    return games.crapsWager({...args, kind, number});
+    function placeBet() {
+      if (kind === 'place') return games.crapsPlace({...args, number});
+      if (kind === 'odds') return games.crapsOdds({...args, target, number: oddsNumber ? Number(oddsNumber) : null});
+      return games.crapsWager({...args, kind, number});
+    }
+    const result = placeBet();
+    if (working === 'on' || working === 'off') {
+      games.crapsWorking({...args,kind:kind==='odds'?'odds_'+target:kind,number:result.number,working,
+        context:{...context,operationKey:context.operationKey+':working'}});
+    }
+    return result;
   });
 }
 

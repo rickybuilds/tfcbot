@@ -16,6 +16,10 @@ Set `CASINO_CHANNEL_ID` to the Discord casino channel and `POINT_GAMES_ENABLED=1
 
 ## Craps wagers
 
+Stakes and odds have no table cap. Each wager must fit your available balance. The last ten rolls show your net points per wager. Use **Rebet** to repeat a settled wager at its original stake when eligible. Winning Place and Hardway bets stay up automatically.
+
+- **Buy** 4 or 10 pays 2:1 and Buy 5 or 9 pays 3:2. Profit rounds down, then a winning bet pays a 5% commission on the stake rounded up. Buy bets default to off on come-out rolls and settle on the number or a working seven.
+
 Select a chip or enter a whole number from 1 to 1,000. A Pass Line bet wins on a come-out 7 or 11 and loses on 2, 3, or 12. Don't Pass wins on 2 or 3, pushes on 12, and loses on 7 or 11. Otherwise the roll sets the point. Pass wins if the point repeats before a 7. Don't Pass wins if 7 rolls first.
 
 **Your wagers** lists held bets, with **Take down** and working-state controls where applicable. A table closes after ten minutes without play and refunds unresolved stakes.

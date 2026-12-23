@@ -1,7 +1,8 @@
 "use strict";
 const {ActionRowBuilder,ButtonBuilder,ButtonStyle}=require("discord.js");
-function isOpen(m,now) {return ["open","countdown"].includes(m.state)&&(m.closes_at==null||now<m.closes_at);}
+function isOpen(m,now) {return !m.paused&&["open","countdown"].includes(m.state)&&(m.closes_at==null||now<m.closes_at);}
 function statusText(m) {
+  if(m.paused&&["open","countdown"].includes(m.state))return "Predictions paused.";
   if(m.state==="open")return "Predictions open — closes 2 minutes after all 8 roster players are on the assigned server with the voted map loaded.";
   if(m.state==="countdown")return `Predictions close <t:${Math.floor(m.closes_at/1000)}:R> (<t:${Math.floor(m.closes_at/1000)}:T>).`;
   if(m.state==="settled")return `Predictions settled — official result: ${String(m.result).toUpperCase()}. Use My Bet for your private result.`;

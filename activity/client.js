@@ -47,15 +47,15 @@ const spots=new Map();
 const pointBoxes=new Map();
 const lines=el('craps-lines');
 const center=el('craps-center-bets');
-const switchable=new Set(['place','hardway','lay','odds_pass','odds_dont','odds_come','odds_dontcome']);
+const switchable=new Set(['place','hardway','buy','lay','odds_pass','odds_dont','odds_come','odds_dontcome']);
 
 function workingNow(wager, point){
   return wager.working==='on' || (wager.working==='auto' &&
-    (!!point || !['place','hardway','odds_come'].includes(wager.kind)));
+    (!!point || !['place','buy','hardway','odds_come'].includes(wager.kind)));
 }
 
 function spot(parent, pick, label, payout, canBet=state=>state.active, displayOnly=false){
-  const numbered=pick.match(/^(?:odds_)?(?:dontcome|come|lay)_(\d+)$/);
+  const numbered=pick.match(/^(?:odds_)?(?:dontcome|come|lay|buy)_(\d+)$/);
   names.set(pick,numbered?label+' '+numbered[1]:label);
   const box=document.createElement('div');
   box.className='craps-spot';
@@ -101,6 +101,18 @@ for(const n of nums){
   const pointBox=spot(column,'place_'+n,String(n),'Place · '+payout,state=>!!state.point);
   pointBox.classList.add('craps-point');
   pointBoxes.set(n,pointBox);
+  if([4,5,9,10].includes(n)){
+    spot(column,'buy_'+n,'Buy',trueOdds(n,false)+' less vig',state=>state.active&&!hasBet(state,'buy_'+n));
+  }else{
+    const space=document.createElement('div');
+    space.className='buy-spacer';
+    if(n===6){
+      const brand=document.createElement('span');
+      brand.textContent='No Name Craps';
+      space.append(brand);
+    }
+    column.append(space);
+  }
   spot(column,'lay_'+n,'Lay',trueOdds(n,true)+' less vig',state=>state.active&&!hasBet(state,'lay_'+n));
   for(const [kind,label] of [['come','Come'],['dontcome','Don’t Come']]){
     spot(column,kind+'_'+n,label,'1:1',undefined,true);
@@ -119,11 +131,11 @@ for(const [kind,label] of [['dont','Don’t Pass'],['pass','Pass Line']]){
 }
 spot(center,'anyseven','Any Seven','One roll · 4:1').classList.add('wide','one-roll');
 const pairs={4:'⚁ ⚁',6:'⚂ ⚂',8:'⚃ ⚃',10:'⚄ ⚄'};
-for(const n of [6,10,8,4]){
+for(const n of [4,6,8,10]){
   spot(center,'hardway_'+n,'Hard '+n,pairs[n]+' · '+([4,10].includes(n)?'7:1':'9:1'),
     state=>state.active&&!hasBet(state,'hardway_'+n));
 }
-for(const n of [2,3,12,11])spot(center,'prop_'+n,'Roll '+n,[2,12].includes(n)?'30:1':'15:1');
+for(const n of [2,3,11,12])spot(center,'prop_'+n,'Roll '+n,[2,12].includes(n)?'30:1':'15:1');
 spot(center,'anycraps','Any Craps','2, 3, 12 · 7:1').classList.add('wide','one-roll');
 spot(center,'horn','Horn','2 / 12 pay 27:4 · 3 / 11 pay 3:1 · Multiples of 4');
 spot(center,'fire','Fire','4 points pay 24:1 · 5 pay 249:1 · 6 pay 999:1',
@@ -135,7 +147,59 @@ el('craps-chip').oninput=()=>{chip=el('craps-chip').valueAsNumber;draw();};
 function key(b){
   return b.number && !['odds_pass','odds_dont'].includes(b.kind) ? b.kind+'_'+b.number : b.kind;
 }
-const removable=new Set(['place','dont','field','prop','anycraps','anyseven','horn','fire','hardway','lay','dontcome','odds_pass','odds_dont','odds_come','odds_dontcome']);
+const removable=new Set(['place','dont','field','prop','anycraps','anyseven','horn','fire','hardway','buy','lay','dontcome','odds_pass','odds_dont','odds_come','odds_dontcome']);
+let historySignature;
+function canRepeat(bet){
+  const target=spots.get(bet.pick)?.target;
+  return target && !target.disabled && bet.stake<=current.balance;
+}
+function repeatBet(bet){
+  return act('bet',bet.pick,{stake:bet.stake,working:bet.working});
+}
+function drawRebet(){
+  const button=el('craps-rebet');
+  const choice=el('craps-rebet-choice');
+  const latest=current.rollHistory.find(roll=>roll.results.some(b=>b.pick));
+  const bets=latest?.results.filter(canRepeat) || [];
+  choice.replaceChildren(...bets.map((bet,i)=>new Option(bet.name+' · '+bet.stake.toLocaleString(),i)));
+  choice.hidden=bets.length<2;
+  button.disabled=pending||!bets.length;
+  button.textContent=bets.length===1?'Rebet · '+bets[0].stake.toLocaleString():'Rebet';
+  button.title=bets.length===1?bets[0].name:'Repeat a settled wager';
+  button.onclick=()=>repeatBet(bets[choice.selectedIndex]);
+}
+function drawHistory(){
+  // Keep keyboard focus and scroll position across unchanged table polls.
+  const signature=JSON.stringify([current.rollHistory,current.revision,current.balance,current.bets,current.fireOpen,pending]);
+  if(signature===historySignature)return;
+  historySignature=signature;
+  drawRebet();
+  const panel=el('craps-history');
+  panel.replaceChildren();
+  for(const roll of current.rollHistory){
+    const row=document.createElement('section');
+    const total=document.createElement('strong');
+    total.textContent=roll.dice.join(' + ')+' = '+roll.sum;
+    row.append(total);
+    if(!roll.results.length)row.append(' · —');
+    for(const bet of roll.results){
+      const line=document.createElement('div');
+      const amount=document.createElement('b');
+      amount.textContent=(bet.net>0?'+':'')+bet.net.toLocaleString();
+      amount.className=bet.net<0?'loss':bet.net>0?'win':'';
+      line.append(bet.name+' ',amount);
+      row.append(line);
+      if(!bet.pick)continue;
+      const button=document.createElement('button');
+      button.textContent='Rebet '+bet.stake.toLocaleString();
+      button.disabled=pending||!canRepeat(bet);
+      button.onclick=()=>repeatBet(bet);
+      row.append(button);
+    }
+    panel.append(row);
+  }
+  if(!panel.childElementCount)panel.textContent='Waiting for the first roll.';
+}
 function draw(){
   el('back').disabled=pending;
   for(const b of el('chips').children){b.setAttribute('aria-pressed',Number(b.textContent)===chip);b.disabled=pending;}
@@ -169,7 +233,14 @@ function draw(){
   el('pass-shooter').disabled=pending;
   el('craps-cancel').hidden=!current?.canCancel;
   el('craps-cancel').disabled=pending;
-  if(!current)return;
+  if(!current){
+    historySignature=undefined;
+    el('craps-rebet').disabled=true;
+    el('craps-rebet-choice').hidden=true;
+    return;
+  }
+  el('craps-shooter').textContent=current.shooterName&&current.shooterName!=='Another player'?current.shooterName+(current.shooter?' (you)':''):current.shooter?'You':current.shooterName||'Waiting for a shooter';
+  drawHistory();
   el('phase').textContent=(current.point?'Point on · '+current.point:'Puck off · Come-out')+
     (current.shooter?' · You shoot':current.shooterName?' · '+current.shooterName+' shoots':'');
   if(current.firePoints?.length)el('phase').textContent+=' · Fire: '+current.firePoints.join(', ');
@@ -255,8 +326,8 @@ async function sync(){
 }
 async function act(action,pick,fields={}){
   if(!current||pending)return;
-  if(action==='bet' && !el('craps-chip').checkValidity()){
-    el('notice').textContent='Choose a whole chip value from 1 to 1,000.';
+  if(action==='bet' && fields.stake===undefined && !el('craps-chip').checkValidity()){
+    el('notice').textContent='Choose a whole chip value of at least 1.';
     el('craps-chip').focus();
     return;
   }
@@ -268,7 +339,7 @@ async function act(action,pick,fields={}){
     if(action==='roll'){
       lastSeenRoll=current.lastRoll?.eventId;
       showDice(current.dice);describeRoll(current.lastRoll);
-    }else el('notice').textContent={take:'Wager returned.',working:'Wager setting updated.',cancel:'Round cancelled. Wagers returned.','pass-shooter':'Dice passed.'}[action]||chip+' pts added to '+names.get(pick)+'.';
+    }else el('notice').textContent={take:'Wager returned.',working:'Wager setting updated.',cancel:'Round cancelled. Wagers returned.','pass-shooter':'Dice passed.'}[action]||(fields.stake??chip)+' pts added to '+names.get(pick)+'.';
   }catch(e){
     if(animation)await animation;
     if(e.status===410)backToRoom(e.message);

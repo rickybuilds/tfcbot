@@ -5,7 +5,7 @@ const kenoRules=require('./kenoRules');
 class PointGames {
  constructor(store,{randomInt=crypto.randomInt,maxStake=100}={}){
   if(!Number.isSafeInteger(maxStake)||maxStake<1)throw new Error("Invalid games configuration");
-  this.store=store;this.randomInt=randomInt;this.maxStake=maxStake;this.crapsMaxStake=1000;this.rouletteMaxStake=500;this.rocketMaxStake=1000;
+  this.store=store;this.randomInt=randomInt;this.maxStake=maxStake;this.crapsMaxStake=Number.MAX_SAFE_INTEGER;this.rouletteMaxStake=500;this.rocketMaxStake=1000;
   store.db.exec(`CREATE TABLE IF NOT EXISTS point_game_duels (id TEXT PRIMARY KEY,guild_id TEXT NOT NULL,challenger TEXT NOT NULL,opponent TEXT NOT NULL,stake INTEGER NOT NULL,expires_at INTEGER NOT NULL,status TEXT NOT NULL);`);
  }
  stake(n,limit=this.maxStake){if(!Number.isSafeInteger(n)||n<1||n>limit)throw new Error(`Stake must be a whole number from 1 to ${limit}`);}
@@ -108,11 +108,11 @@ class PointGames {
    }else if(sum===point)outcome='pass';else if(sum===7)outcome='dont';
    const fire=require('./crapsFire').settle(this,round,sum,ctx);
    const wagerResults=[...fire.results,...require('./crapsExtra').settle(this,round,dice,ctx)];
-   const placePayouts=[];
+   const placePayouts=[],placeLosses=[];
    {
     for(const b of this.store.db.prepare("SELECT * FROM point_craps_places WHERE round_id=? AND status='active'").all(round.id)){
      if(b.working==='off'||b.working==='auto'&&round.state!=='point')continue;
-     if(sum===7){this.store.entry(ctx,{kind:'house_collection',amount:b.stake,entryKey:`place-loss:${b.user_id}:${b.number}`,metadata:{game:'craps',roundId:round.id,number:b.number}});}
+     if(sum===7){placeLosses.push({userId:b.user_id,number:b.number,stake:b.stake,working:b.working});this.store.entry(ctx,{kind:'house_collection',amount:b.stake,entryKey:`place-loss:${b.user_id}:${b.number}`,metadata:{game:'craps',roundId:round.id,number:b.number}});}
      else if(sum===b.number){const numerator=b.number===4||b.number===10?9:7,denominator=b.number===6||b.number===8?6:5,profit=Math.floor(b.stake*numerator/denominator);
       if(profit){this.store.change(b.user_id,profit,ctx,{profit,kind:'game_payout',entryKey:`place-profit:${b.user_id}:${b.number}`,metadata:{game:'craps',roundId:round.id,number:b.number}});this.store.entry(ctx,{kind:'house_funding',amount:profit,entryKey:`place-funding:${b.user_id}:${b.number}`,metadata:{game:'craps',roundId:round.id,number:b.number}});}
       placePayouts.push({userId:b.user_id,number:b.number,profit});
@@ -137,7 +137,7 @@ class PointGames {
     this.store.db.prepare("UPDATE point_craps_places SET round_id=? WHERE round_id=? AND status='active'").run(nextRoundId,round.id);
     this.store.db.prepare("UPDATE point_craps_wagers SET round_id=? WHERE round_id=? AND status='active'").run(nextRoundId,round.id);
    }
-   return {id:round.id,dice,sum,point,state,outcome,shooter:String(userId),lineResults,placePayouts,wagerResults,firePoints:fire.made,fireInPlay:fire.inPlay,nextRoundId};
+   return {id:round.id,dice,sum,point,state,outcome,shooter:String(userId),lineResults,placePayouts,placeLosses,wagerResults,firePoints:fire.made,fireInPlay:fire.inPlay,nextRoundId};
   });
  }
  give({userId,recipientId,points,context:ctx}){
