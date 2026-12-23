@@ -14,7 +14,24 @@ const { promisify } = require("node:util");
 const { randomUUID } = require("node:crypto");
 const http = require("node:http");
 const fs = require("node:fs");
-const env = process.env;
+// A local signup link can enable collection only. Explicit deployment modes win.
+function settings() {
+  const env = process.env;
+  if (env.SEASON26_MODE) return env;
+  const file = (name) => fs.readFileSync(require("node:path").join(__dirname, "..", name), "utf8").trim();
+  try {
+    const link = file(".env.wrapped-signup");
+    const room = file(".env.wrapped-review");
+    const match = /^https:\/\/discord\.com\/channels\/(\d{17,20})\/(\d{17,20})\/\d{17,20}$/.exec(link);
+    if (match && /^\d{17,20}$/.test(room) && room !== match[2])
+      return { SEASON26_MODE: "collect", WRAPPED_REVIEW_CHANNEL: room, teaserLink: link,
+        WRAPPED_GUILD_ID: match[1], WRAPPED_UPDATES_CHANNEL: match[2] };
+  } catch (error) {
+    if (error.code !== "ENOENT") console.warn("Could not read Wrapped signup settings.");
+  }
+  return env;
+}
+const env = settings();
 const owner = "255834576742645761";
 const guild = env.WRAPPED_GUILD_ID;
 const room = env.WRAPPED_REVIEW_CHANNEL;
@@ -54,6 +71,48 @@ const channelPrivate = (channel) =>
 const previewer = (m, id) =>
   m.guildId === guild && testers.has(id) && channelPrivate(m.channel);
 const pending = new Map();
+let teaserTicket;
+const signupRow = () =>
+  new ActionRowBuilder().addComponents(
+    action("🔔 Notify me by DM at launch", "notify", ButtonStyle.Primary),
+    action("Opt out", "off"),
+  );
+
+async function teaser(client, permalink) {
+  const match = /^https:\/\/discord\.com\/channels\/(\d{17,20})\/(\d{17,20})\/(\d{17,20})$/.exec(permalink || "");
+  if (!match || match[1] !== guild || match[2] !== env.WRAPPED_UPDATES_CHANNEL ||
+      match[2] === room)
+    throw Error("Use Copy Message Link on the teaser in the configured updates channel.");
+  if (env.SEASON26_MODE !== "collect" || campaign().status !== "private")
+    throw Error("Teaser editing requires open registration in collect mode.");
+  const channel = await announcementChannel(client);
+  const post = await channel.messages.fetch({ message: match[3], force: true });
+  if (post.author.id !== client.user.id || post.webhookId || !post.editable)
+    throw Error("This bot cannot edit that post. Only the original bot can add buttons.");
+  if (post.components.some(r => r.components?.some(c => c.customId === "nn26:notify")))
+    throw Error("Notify me is already on this post.");
+  if (post.components.length >= 5 || post.components.some(r => r.type !== 1))
+    throw Error("This post cannot accept another standard button row.");
+  return post;
+}
+
+async function prepareTeaser(client, m, permalink) {
+  let post;
+  try {
+    post = await teaser(client, permalink);
+  } catch (error) {
+    return m.reply({ ...safe, content: error.code ? "Check the message link and Read Message History permission." : error.message });
+  }
+  const token = randomUUID();
+  teaserTicket = { token, permalink, edited: post.editedTimestamp, expires: Date.now() + 90000 };
+  return m.reply({
+    ...safe,
+    content: "Add one launch DM opt-in and Opt out to <" + permalink +
+      ">? This edits the existing post. Confirm within 90 seconds.",
+    components: row(action("Add signup buttons", "teaser:" + token, ButtonStyle.Primary),
+      action("Cancel", "dismiss:" + token)),
+  });
+}
 let db,
   busy = false,
   sending = false,
@@ -563,12 +622,19 @@ function simulation(id, phase = "ready") {
 }
 function register(reg, client) {
   if (!configured) return;
+  const privateCommands = new Map();
+  if (env.SEASON26_MODE === "collect")
+    require("./wrappedReview").register(privateCommands, client);
   // Reviewers can never queue delivery from a rehearsal button.
   reg.set("release2026", async (m, args) => {
     if (!previewer(m, m.author.id)) return;
     const op = (args[0] || "launch").toLowerCase();
     const admin = m.author.id === owner;
     try {
+      if (op === "teaser" && admin)
+        return await prepareTeaser(client, m, env.teaserLink || args[1]);
+      if (privateCommands.size && ["personal", "announcement", "preview", "demo", "invite"].includes(op))
+        return await privateCommands.get("release2026")(m, args);
       if (op === "demo") return await m.reply(simulation(m.author.id));
       if (op === "invite")
         return await m.reply({
@@ -642,6 +708,20 @@ function register(reg, client) {
       return;
     const [, op, token] = i.customId.split(":");
     try {
+      if (op === "teaser" || op === "dismiss") {
+        if (i.user.id !== owner || !previewer(i, i.user.id)) return;
+        const ticket = teaserTicket;
+        if (!ticket || ticket.token !== token || Date.now() > ticket.expires)
+          return await i.reply({ flags: 64, content: "Expired or already handled." });
+        teaserTicket = undefined;
+        if (op === "dismiss") return await i.update({ content: "Cancelled.", components: [] });
+        await i.update({ content: "Checking the original post…", components: [] });
+        const post = await teaser(client, ticket.permalink);
+        if (post.editedTimestamp !== ticket.edited)
+          return await i.editReply("The post changed. Review the link again.");
+        await post.edit({ ...safe, components: [...post.components, signupRow()] });
+        return await i.editReply("Signup buttons added to <" + ticket.permalink + ">.");
+      }
       if (op === "mine") {
         const preview = i.channelId === room;
         if (preview && !previewer(i, i.user.id)) return;
@@ -754,4 +834,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = { register, active };
+module.exports = { register, active, configured };
