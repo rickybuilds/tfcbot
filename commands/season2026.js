@@ -360,7 +360,7 @@ function observation(id, p) {
   return facts[index];
 }
 
-function personal(id, p, preview, avatar) {
+function personal(id, p, preview, avatar, showPreviewLabel = preview) {
   const { games, wins = 0, losses = 0, ties = 0, seconds = 0 } = p.stats;
   if (!games || wins + losses + ties !== games || +p.period.year !== 2026)
     throw Error("record");
@@ -408,7 +408,7 @@ function personal(id, p, preview, avatar) {
   if (avatar) embed.setThumbnail(avatar);
   return {
     ...safe,
-    ...(preview ? { content: "🔒 **PRIVATE REHEARSAL** · Personal DM preview" } : {}),
+    ...(showPreviewLabel ? { content: "🔒 **PRIVATE REHEARSAL** · Personal DM preview" } : {}),
     embeds: [embed],
     components: row(link("Watch my 2026 Wrapped", url(id, preview)).setEmoji("▶️")),
   };
@@ -427,6 +427,30 @@ function announcement(preview) {
     ),
   };
 }
+// Owner-requested phone walkthrough. Never read or update the launch queue.
+let phonePending = false;
+async function phonePreview(m) {
+  if (phonePending) return m.reply("Your Wrapped DM is already being prepared.");
+  phonePending = true;
+  try {
+    const recap = await reviewRead("2026/" + owner + ".json");
+    const avatar = (m.member || m.author).displayAvatarURL({ size: 128 });
+    const payload = personal(owner, recap.data, true, avatar, false);
+    try {
+      await m.author.send(payload);
+    } catch (error) {
+      return m.reply(error.code === 50007
+        ? "Discord blocked the DM. Allow messages from this server and try again."
+        : "Delivery unconfirmed. Check your inbox before trying again.");
+    }
+    return m.reply("Sent your Wrapped DM. Your launch signup is unchanged.");
+  } catch {
+    return m.reply("Couldn’t load your private recap. Check the Wrapped review feed.");
+  } finally {
+    phonePending = false;
+  }
+}
+
 async function rehearse(id, avatar) {
   const [status, recap] = await Promise.all([
     reviewRead("status"),
@@ -723,6 +747,10 @@ function register(reg, client) {
     const op = (args[0] || "launch").toLowerCase();
     const admin = m.author.id === owner;
     try {
+      if (op === "dm") {
+        if (!admin || env.SEASON26_MODE !== "collect" || args.length !== 1) return;
+        return await phonePreview(m);
+      }
       if (op === "signup" && admin)
         return await prepareSignup(client, m, env.teaserLink || args[1]);
       if (op === "teaser" && admin)
