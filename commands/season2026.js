@@ -72,21 +72,26 @@ const previewer = (m, id) =>
   m.guildId === guild && testers.has(id) && channelPrivate(m.channel);
 const pending = new Map();
 let teaserTicket;
+let signupTicket;
 const signupRow = () =>
   new ActionRowBuilder().addComponents(
     action("🔔 Notify me by DM at launch", "notify", ButtonStyle.Primary),
     action("Opt out", "off"),
   );
 
-async function teaser(client, permalink) {
+async function teaserTarget(client, permalink) {
   const match = /^https:\/\/discord\.com\/channels\/(\d{17,20})\/(\d{17,20})\/(\d{17,20})$/.exec(permalink || "");
   if (!match || match[1] !== guild || match[2] !== env.WRAPPED_UPDATES_CHANNEL ||
       match[2] === room)
     throw Error("Use Copy Message Link on the teaser in the configured updates channel.");
   if (env.SEASON26_MODE !== "collect" || campaign().status !== "private")
-    throw Error("Teaser editing requires open registration in collect mode.");
+    throw Error("Signups require open registration in collect mode.");
   const channel = await announcementChannel(client);
-  const post = await channel.messages.fetch({ message: match[3], force: true });
+  return channel.messages.fetch({ message: match[3], force: true });
+}
+
+async function teaser(client, permalink) {
+  const post = await teaserTarget(client, permalink);
   if (post.author.id !== client.user.id || post.webhookId || !post.editable)
     throw Error("This bot cannot edit that post. Only the original bot can add buttons.");
   if (post.components.some(r => r.components?.some(c => c.customId === "nn26:notify")))
@@ -94,6 +99,92 @@ async function teaser(client, permalink) {
   if (post.components.length >= 5 || post.components.some(r => r.type !== 1))
     throw Error("This post cannot accept another standard button row.");
   return post;
+}
+
+function signupCard(preview) {
+  const buttons = signupRow();
+  if (preview) buttons.components.forEach(button => button.setDisabled(true));
+  return {
+    allowedMentions: { parse: [], repliedUser: false },
+    embeds: [brand()
+      .setTitle("Want your 2026 Wrapped in your DMs?")
+      .setDescription(
+        "You blamed the bot. The bot kept the receipts. 🧡\n\n" +
+        "Played a pickup this year? Tap **Notify me** for one DM when Wrapped launches on January 1. " +
+        "It’ll have your record, a highlight from your year and a link to your personal recap.",
+      )
+      .setFooter({ text: "Changed your mind? Tap Opt out before launch." })],
+    components: [buttons],
+  };
+}
+
+async function signupTarget(client, permalink) {
+  const post = await teaserTarget(client, permalink);
+  if (!post.channel.permissionsFor(post.guild.members.me)?.has([
+    PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory,
+  ])) throw Error("Allow Embed Links and Read Message History in updates.");
+  return post;
+}
+
+function previousSignup() {
+  const prior = store().prepare("SELECT url FROM signup_post WHERE id=1").get();
+  if (!prior) return null;
+  return prior.url ? "Signups already posted at <" + prior.url + ">."
+    : "Publication pending or unconfirmed. Check updates before retrying.";
+}
+
+async function prepareSignup(client, m, permalink) {
+  if (env.SEASON26_MODE !== "collect")
+    return m.reply("Signups require collect mode.");
+  const previous = previousSignup();
+  if (previous) return m.reply(previous);
+  let post;
+  try {
+    post = await signupTarget(client, permalink);
+  } catch (error) {
+    return m.reply(error.code ? "Check the teaser link and channel permissions." : error.message);
+  }
+  const token = randomUUID();
+  signupTicket = { token, permalink, expires: Date.now() + 90000 };
+  const preview = signupCard(true);
+  return m.reply({
+    ...preview,
+    content: "Private preview · Publish a bot reply to <" + post.url +
+      "> within 90 seconds. Signup buttons below are disabled in preview.",
+    components: [...preview.components, ...row(
+      action("Publish to updates", "publishSignup:" + token, ButtonStyle.Success),
+      action("Cancel", "cancelSignup:" + token),
+    )],
+  });
+}
+
+async function publishSignup(client, i, op, token) {
+  if (i.user.id !== owner || i.channelId !== room || !previewer(i, i.user.id)) return;
+  const ticket = signupTicket;
+  if (!ticket || ticket.token !== token || Date.now() > ticket.expires)
+    return i.reply({ flags: 64, content: "Expired or already handled." });
+  signupTicket = undefined;
+  if (op === "cancelSignup")
+    return i.update({ content: "Cancelled. Nothing posted.", components: [], embeds: [] });
+  await i.update({ content: "Checking updates…", components: [], embeds: [] });
+  const post = await signupTarget(client, ticket.permalink);
+  const payload = signupCard(false);
+  // Claim before sending. A restart or ambiguous Discord response must not duplicate the post.
+  if (campaign().status !== "private") return i.editReply("Registration closed.");
+  if (!store().prepare("INSERT OR IGNORE INTO signup_post(id) VALUES(1)").run().changes)
+    return i.editReply(previousSignup());
+  let sent;
+  try {
+    sent = await post.reply({ ...payload, failIfNotExists: true });
+  } catch (error) {
+    if (error.status >= 400 && error.status < 500 && error.status !== 408) {
+      store().prepare("DELETE FROM signup_post WHERE id=1 AND url IS NULL").run();
+      return i.editReply("Discord rejected the reply. Check permissions and the teaser link.");
+    }
+    return i.editReply(previousSignup());
+  }
+  store().prepare("UPDATE signup_post SET url=? WHERE id=1").run(sent.url);
+  return i.editReply("Signups are open at <" + sent.url + ">.");
 }
 
 async function prepareTeaser(client, m, permalink) {
@@ -125,6 +216,7 @@ function store() {
   const sql = new Database(dir + "/delivery.db");
   sql.pragma("journal_mode = WAL");
   sql.exec(`
+    CREATE TABLE IF NOT EXISTS signup_post (id INTEGER PRIMARY KEY CHECK(id=1), url TEXT);
     CREATE TABLE IF NOT EXISTS recipients (
       id TEXT PRIMARY KEY, consent INTEGER NOT NULL, status TEXT DEFAULT 'waiting',
       attempts INTEGER DEFAULT 0, stamp INTEGER, reason TEXT);
@@ -631,6 +723,8 @@ function register(reg, client) {
     const op = (args[0] || "launch").toLowerCase();
     const admin = m.author.id === owner;
     try {
+      if (op === "signup" && admin)
+        return await prepareSignup(client, m, env.teaserLink || args[1]);
       if (op === "teaser" && admin)
         return await prepareTeaser(client, m, env.teaserLink || args[1]);
       if (privateCommands.size && ["personal", "announcement", "preview", "demo", "invite"].includes(op))
@@ -708,6 +802,8 @@ function register(reg, client) {
       return;
     const [, op, token] = i.customId.split(":");
     try {
+      if (op === "publishSignup" || op === "cancelSignup")
+        return await publishSignup(client, i, op, token);
       if (op === "teaser" || op === "dismiss") {
         if (i.user.id !== owner || !previewer(i, i.user.id)) return;
         const ticket = teaserTicket;
