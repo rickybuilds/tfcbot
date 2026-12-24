@@ -263,6 +263,27 @@ function counts() {
       .join(", ") || "No subscriptions"
   );
 }
+function signupList(requestedPage) {
+  const subscribers = store().prepare(
+    "SELECT id FROM recipients WHERE consent=1 ORDER BY stamp, id",
+  ).all();
+  const size = 25;
+  const pages = Math.max(1, Math.ceil(subscribers.length / size));
+  const page = Math.min(pages, Math.max(1, requestedPage));
+  const start = (page - 1) * size;
+  const names = subscribers.slice(start, start + size)
+    .map(({ id }, index) => (start + index + 1) + ". <@" + id + ">");
+  const list = new EmbedBuilder()
+    .setTitle("Wrapped DM signups (" + subscribers.length + ")")
+    .setDescription(names.join("\n") || "Nobody has signed up yet.")
+    .setFooter({ text: "In signup order | Page " + page + " of " + pages });
+  const buttons = [];
+  if (page > 1) buttons.push(action("Previous", "signups:" + (page - 1)));
+  buttons.push(action("Refresh", "signups:" + page));
+  if (page < pages) buttons.push(action("Next", "signups:" + (page + 1)));
+  return { embeds: [list], components: row(...buttons) };
+}
+
 async function publicRead(id) {
   const res = await fetch(base + "/api/wrapped/2026/" + id + ".json", {
     signal: AbortSignal.timeout(12000),
@@ -618,10 +639,11 @@ async function launch(client, digest) {
   setPhase("sending");
   void deliver(client).catch(() => setPhase("paused"));
 }
-async function panel(client, op) {
+async function panel(client, op, page = 1) {
   if (busy && op !== "launch" && op !== "status") return { content: "Operation already running." };
   if (op === "status")
     return {
+      ...signupList(page),
       content:
         "2026 · " +
         campaign().status +
@@ -864,6 +886,11 @@ function register(reg, client) {
       return;
     const [, op, token] = i.customId.split(":");
     try {
+      if (op === "signups") {
+        if (i.user.id !== owner || !previewer(i, i.user.id) || !/^\d+$/.test(token))
+          return await i.reply({ flags: 64, content: "Only Ricky can browse signups in the private review channel." });
+        return await i.update({ ...safe, ...(await panel(client, "status", Number(token))) });
+      }
       if (op === "publishSignup" || op === "cancelSignup")
         return await publishSignup(client, i, op, token);
       if (op === "teaser" || op === "dismiss") {
