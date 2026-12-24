@@ -7,6 +7,7 @@ const path = require("node:path");
 const test = require("node:test");
 const Database = require("better-sqlite3");
 const { state } = require("../lib/state");
+const { parseLine } = require("../services/hldsLogs");
 const { armed, attachAutoRecap } = require("../services/autoRecap");
 
 test("startup restores a second-half pickup and its locks without touching the server", async t => {
@@ -41,7 +42,10 @@ test("startup restores a second-half pickup and its locks without touching the s
   };
   fs.writeFileSync(liveFile, JSON.stringify({ ...snapshot, match_id: "OTHER" }));
 
-  const recap = attachAutoRecap({ client: {}, matchesStore: { db } }, {
+  const steamLinks = { getDiscordBySteam: async id => [
+    { discord_id: id === "STEAM_0:1:42" ? "blue" : "outsider" },
+  ] };
+  const recap = attachAutoRecap({ client: {}, matchesStore: { db }, steamLinks }, {
     liveStateDir,
     recorder: { reconcileAll: async () => {} },
     delivery: {},
@@ -72,6 +76,21 @@ test("startup restores a second-half pickup and its locks without touching the s
 
   await recap.onEvent({ type: "logfile", serverKey: "east", file: "L1209001.log" });
   assert.deepEqual(JSON.parse(fs.readFileSync(liveFile)).files, ["L1209001.log"]);
+
+  const classes = () => JSON.parse(fs.readFileSync(liveFile)).playerClasses;
+  const player = '"Alias<22><STEAM_0:1:42><Red>"';
+  const send = line => recap.onEvent(parseLine(line));
+  await send('"Other<23><STEAM_0:1:43><Blue>" changed role to "Spy"');
+  assert.equal(classes(), undefined);
+  await send(player + ' changed role to "Medic"');
+  assert.deepEqual(classes(), { blue: "Medic" });
+  await send(player + ' changed role to "Scout"');
+  assert.deepEqual(classes(), { blue: "Scout" });
+  await send(player + ' joined team "SPECTATOR"');
+  assert.deepEqual(classes(), {});
+  await send(player + ' changed role to "Soldier"');
+  await send(player + ' disconnected');
+  assert.deepEqual(classes(), {});
 
   clearTimeout(match.timeout);
   armed.clear();

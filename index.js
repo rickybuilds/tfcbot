@@ -525,7 +525,7 @@ startSpeedrunPlayerLinkSync({
 	const reportChannel = config.channels.pickup;
 
     const autoRecap = attachAutoRecap(
-      { client, matchesStore, settings, state, registry },
+      { client, matchesStore, settings, state, registry, steamLinks },
       {
         windowMin: 30,
         ttlMin: 90,

@@ -35,6 +35,9 @@ function getLiveStatePath(serverKey, dir = "/root/tfcbot") {
 function liveSnapshot(a) {
   return {
     active: true,
+    ...(a.playerClasses && { playerClasses: Object.fromEntries(
+      Object.entries(a.playerClasses).filter(([id]) => state.lockedPlayers.get(id) === a.matchId)
+    ) }),
     match_id: a.matchId,
     map: a.map,
     round: Math.min((a.half || 0) + 1, 2),
@@ -678,6 +681,7 @@ function updateArmedMap(matchId, newMap) {
     if (String(a.matchId) === String(matchId)) {
       const old = a.map;
       a.map = newMap;
+      delete a.playerClasses;
       a.lastMapSeen = null;
       a.mapInterrupted = true;
       writeLiveState(a);
@@ -776,7 +780,29 @@ try {
     return;
   }
 
+    if (evt.type === "player_class" || evt.type === "disconnect" || evt.type === "connect") {
+      const value = evt.playerClass;
+      if (!ctx.steamLinks || a.mapInterrupted || (!value && !a.playerClasses)) return;
+      const links = await ctx.steamLinks.getDiscordBySteam(evt.steamid);
+      if (armed.get(k) !== a || a.mapInterrupted) return;
+      const ids = links.map(link => String(link.discord_id))
+        .filter(id => state.lockedPlayers.get(id) === a.matchId);
+      if (ids.length !== 1) return;
+      const [id] = ids;
+      if (value) {
+        a.playerClasses ||= {};
+        if (a.playerClasses[id] === value) return;
+        a.playerClasses[id] = value;
+      } else {
+        if (!a.playerClasses?.[id]) return;
+        delete a.playerClasses[id];
+      }
+      writeLiveState(a);
+      return;
+    }
+
     if (evt.type === "map") {
+      delete a.playerClasses;
       if (!looseMapEqual(evt.name, a.map)) {
         a.mapInterrupted = true;
         writeLiveState(a);

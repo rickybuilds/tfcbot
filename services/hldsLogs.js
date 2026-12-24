@@ -69,7 +69,7 @@ function shouldWarnBlockedPickupSource(serverKey) {
 /* Log Parser */
 /* -------------------------------------------------------------------------- */
 function parseLine(raw, currentLogFile = null, trackingKey = null) {
-  let s = String(raw).trim();
+  let s = String(raw).replace(/\0+$/, "").trim();
   s = s.replace(/^[^\x20-\x7E]*/g, "");
   if (/World triggered "Match_Begins_Now"\s*$/i.test(s)) {
     return {
@@ -142,6 +142,14 @@ function parseLine(raw, currentLogFile = null, trackingKey = null) {
       team: mSay[4],
       text: mSay[5],
       raw: s
+    };
+  }
+
+  const role = s.match(/"([^"]+)<(\d+)><([^>]+)><([^>]*)>" (?:changed role to "(Scout|Sniper|Soldier|Demoman|Medic|HWGuy|Pyro|Spy|Engineer|Civilian|Random)"|joined team "SPECTATOR")$/i);
+  if (role && normalizeSteamId(role[3])) {
+    return {
+      type: "player_class", steamid: normalizeSteamId(role[3]),
+      playerClass: /^(Blue|Red)$/i.test(role[4]) && role[5] && !/^Random$/i.test(role[5]) ? role[5] : null,
     };
   }
 
