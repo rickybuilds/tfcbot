@@ -45,7 +45,9 @@ const configured = !!(
 );
 const reviewOnly = env.SEASON26_MODE === "review";
 const live = configured && env.SEASON26_MODE === "live";
-const closed = () => Date.now() >= Date.parse("2027-01-01T00:00:00-05:00");
+const cutoff = Date.parse("2027-01-01T00:00:00-05:00");
+const closed = () => Date.now() >= cutoff;
+const registrationOpen = () => configured && !reviewOnly && !closed() && campaign().status === "private";
 const safe = { allowedMentions: { parse: [] } };
 const support = "https://ko-fi.com/nonamepickups";
 const url = (id, preview = false) =>
@@ -84,7 +86,7 @@ async function teaserTarget(client, permalink) {
   if (!match || match[1] !== guild || match[2] !== env.WRAPPED_UPDATES_CHANNEL ||
       match[2] === room)
     throw Error("Use Copy Message Link on the teaser in the configured updates channel.");
-  if (env.SEASON26_MODE !== "collect" || campaign().status !== "private")
+  if (env.SEASON26_MODE !== "collect" || !registrationOpen())
     throw Error("Signups require open registration in collect mode.");
   const channel = await announcementChannel(client);
   return channel.messages.fetch({ message: match[3], force: true });
@@ -170,7 +172,7 @@ async function publishSignup(client, i, op, token) {
   const post = await signupTarget(client, ticket.permalink);
   const payload = signupCard(false);
   // Claim before sending. A restart or ambiguous Discord response must not duplicate the post.
-  if (campaign().status !== "private") return i.editReply("Registration closed.");
+  if (!registrationOpen()) return i.editReply("Registration closed.");
   if (!store().prepare("INSERT OR IGNORE INTO signup_post(id) VALUES(1)").run().changes)
     return i.editReply(previousSignup());
   let sent;
@@ -216,6 +218,7 @@ function store() {
   const sql = new Database(dir + "/delivery.db");
   sql.pragma("journal_mode = WAL");
   sql.exec(`
+    CREATE TABLE IF NOT EXISTS wrapped_boards (message TEXT PRIMARY KEY, channel TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS signup_post (id INTEGER PRIMARY KEY CHECK(id=1), url TEXT);
     CREATE TABLE IF NOT EXISTS recipients (
       id TEXT PRIMARY KEY, consent INTEGER NOT NULL, status TEXT DEFAULT 'waiting',
@@ -241,7 +244,71 @@ function active() {
     return false;
   }
 }
+// Only the newest queue board in each channel needs a signup row. Persist IDs
+// so a restart, including downtime at midnight, cannot strand the buttons.
+function queueSignup(channel) {
+  if (!configured || reviewOnly || channel.guildId !== guild || channel.id === room || closed()) return [];
+  try {
+    if (registrationOpen()) return row(
+      action("Opt In for 2026 NoName Wrapped (1 DM)", "notify", ButtonStyle.Primary),
+      action("Opt Out", "off"),
+    );
+  } catch {
+    console.warn("[Wrapped] Signup storage unavailable. Posting queue without buttons.");
+  }
+  return [];
+}
+
+let cleaningBoards = false;
+async function cleanBoards(client) {
+  if (cleaningBoards || !client.isReady()) return;
+  cleaningBoards = true;
+  try {
+    const sql = store();
+    const stale = sql.prepare(
+      "SELECT channel,message FROM wrapped_boards WHERE ? OR rowid NOT IN " +
+      "(SELECT max(rowid) FROM wrapped_boards GROUP BY channel)"
+    ).all(+closed());
+    for (const board of stale) {
+      try {
+        const channel = await client.channels.fetch(board.channel);
+        if (channel?.guildId !== guild) continue;
+        await channel.messages.edit(board.message, { components: [] });
+      } catch (error) {
+        if (![10003, 10008].includes(error.code)) continue;
+      }
+      sql.prepare("DELETE FROM wrapped_boards WHERE message=?").run(board.message);
+    }
+  } catch {
+    console.warn("[Wrapped] Queue button cleanup will retry.");
+  } finally {
+    cleaningBoards = false;
+  }
+}
+
+function trackBoard(sent) {
+  try {
+    store().prepare("INSERT INTO wrapped_boards(message,channel) VALUES(?,?)")
+      .run(sent.id, sent.channelId);
+    void cleanBoards(sent.client);
+  } catch {
+    void sent.edit({ components: [] }).catch(() => {});
+  }
+}
+
+async function scheduleCleanup(client) {
+  await cleanBoards(client);
+  if (closed()) {
+    try {
+      if (!store().prepare("SELECT 1 FROM wrapped_boards LIMIT 1").get()) return;
+    } catch { /* Retry after storage recovers. */ }
+  }
+  const delay = closed() ? 60000 : Math.max(1, Math.min(60000, cutoff - Date.now()));
+  setTimeout(() => scheduleCleanup(client), delay).unref();
+}
+
 function consent(id, on) {
+  if (on && !registrationOpen()) return "2026 Wrapped DM signups closed at midnight EST on January 1.";
   store()
     .prepare(
       `INSERT INTO recipients (id,consent,stamp) VALUES(?,?,?)
@@ -858,11 +925,11 @@ function register(reg, client) {
     if (op === "off" || op === "notify") {
       if (reviewOnly || m.channelId === room)
         return m.reply("Rehearsal only · " + op + ". No subscription saved.");
-      if (op === "notify" && campaign().status !== "private")
-        return m.reply("Registration closed. Use !wrapped for your recap.");
       return m.reply(consent(m.author.id, op === "notify"));
     }
     const preview = previewer(m, m.author.id) && !active();
+    if (!preview && !active() && !registrationOpen())
+      return m.reply("2026 Wrapped DM signups are closed. Use !wrapped off to opt out.");
     if (!preview && !active())
       return m.reply({
         ...safe,
@@ -951,9 +1018,7 @@ function register(reg, client) {
           ? "Rehearsal only · " +
             (op === "notify" ? "opted in" : "opted out") +
             ". No subscription saved."
-          : op === "notify" && campaign().status !== "private"
-            ? "Registration closed. Use !wrapped."
-            : consent(i.user.id, op === "notify");
+          : consent(i.user.id, op === "notify");
         return await i.reply({ flags: 64, content: text });
       }
       if (!live || !closed() || i.user.id !== owner || !previewer(i, i.user.id))
@@ -1000,6 +1065,7 @@ function register(reg, client) {
       else await i.reply({ flags: 64, content }).catch(() => {});
     }
   });
+  if (!reviewOnly) client.once("clientReady", () => scheduleCleanup(client));
   if (live && campaign().status === "sending") setPhase("paused");
 }
 // Terminal-only preview. Neither loads the bot entry point nor signs into Discord.
@@ -1029,4 +1095,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = { register, active, configured };
+module.exports = { register, active, configured, queueSignup, trackBoard };
