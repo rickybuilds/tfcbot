@@ -17,7 +17,31 @@ const classTags = {
   hwguy: "HW", pyro: "PYR", spy: "SPY", engineer: "ENG", civilian: "CIV",
 };
 
-function rosterFields(match, elo, guild) {
+function classTag(role) {
+  const key = typeof role === "string" && role.toLowerCase();
+  return Object.hasOwn(classTags, key) ? classTags[key] : undefined;
+}
+
+async function queueClasses(match, serverKey) {
+  try {
+    const response = await fetch("https://nonamepickup.servehalflife.com/api/queue", {
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!response.ok) return;
+    const { liveMatches } = await response.json();
+    if (!Array.isArray(liveMatches)) return;
+    return liveMatches.find(live =>
+      live?.active === true && live.serverKey === serverKey &&
+      live.match_id === match.matchId && live.map === match.map &&
+      live.round === (match.half ?? 0) + 1
+    )?.playerClasses;
+  } catch {
+    // A slow or unavailable website must not block the Discord scoreboard.
+    return;
+  }
+}
+
+async function rosterFields(match, elo, guild, serverKey) {
   let teams = match.teams;
   // Substitutions update the stored match after the initial teams are armed.
   try {
@@ -26,7 +50,13 @@ function rosterFields(match, elo, guild) {
   } catch {
     // Keep the clock available even when the stored roster is unavailable.
   }
-  return ["blue", "red"].flatMap((side, index) => {
+  const sides = ["blue", "red"];
+  const missing = sides.some(side => Array.isArray(teams?.[side]) &&
+    teams[side].some(id => !classTag(match.playerClasses?.[id])));
+  const fallback = missing && !match.done && !match.mapInterrupted && (match.half ?? 0) < 2
+    ? await queueClasses(match, serverKey)
+    : undefined;
+  return sides.flatMap((side, index) => {
     const ids = teams?.[side];
     if (!Array.isArray(ids) || !ids.length) return [];
     const lines = ids.map(id => {
@@ -34,7 +64,7 @@ function rosterFields(match, elo, guild) {
         .replace(/\s+/g, " ").trim();
       const chars = Array.from(name);
       const short = chars.length > 14 ? chars.slice(0, 13).join("") + "…" : name;
-      const tag = classTags[match.playerClasses?.[id]?.toLowerCase()] || "—";
+      const tag = classTag(match.playerClasses?.[id]) ?? classTag(fallback?.[id]) ?? "—";
       return "`" + tag + "` " + escapeMarkdown(short);
     });
     return [{
@@ -232,7 +262,7 @@ module.exports = {
           else totalRed += score;
         }
         embed.setDescription(`**${round}** · Overall score: 🔵 **${totalBlue}** — 🔴 **${totalRed}**`)
-          .addFields(...rosterFields(armedMatch, deps.elo, message.guild))
+          .addFields(...await rosterFields({ ...armedMatch }, deps.elo, message.guild, requestedServer))
           .setFooter({ text: serverCfg.name + " · #" + armedMatch.matchId });
       } else {
         embed.setFooter({ text: serverCfg.name });
