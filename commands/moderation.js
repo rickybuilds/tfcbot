@@ -1,6 +1,8 @@
 // commands/moderation.js
 "use strict";
 
+const { isRunner } = require("../lib/guards");
+
 const { PermissionsBitField } = require("discord.js");
 const { postQueueBoard } = require("./queue");
 const { refreshBotName } = require("../lib/botName");
@@ -44,7 +46,7 @@ const { removeFromOffense } = require("../lib/offense");
 
 	/* ---------------- !kick ---------------- */
 	registry.set("kick", async (message) => {
-	  if (!isAdmin(message, config)) return;
+	  if (!isAdmin(message, config) && !isRunner(message, config)) return;
 	  const target = message.mentions?.users?.first();
 	  if (!target) return message.channel.send("Usage: `!kick @user`");
 

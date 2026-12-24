@@ -4,7 +4,7 @@
 const fs = require("fs");
 const path = require("path");
 const { EmbedBuilder } = require("discord.js");
-const { guardChannel } = require("../lib/guards");
+const { guardChannel, isRunner } = require("../lib/guards");
 const { startVote, getMapVoteShortenReason } = require("../lib/vote");
 const { randomInt } = require("crypto");
 const { pickUniqueMaps, buildMapOptionsFromList, recentMapExclusions } = require("../lib/maps");
@@ -104,12 +104,12 @@ function eligibleStreakPlayers(players, elo) {
 	  const isAdmin = ADMIN_ROLE && message.member?.roles?.cache?.has(ADMIN_ROLE);
 	  console.log("[!fv] admin check =", isAdmin, "role:", ADMIN_ROLE);
 
-	  // 🚫 Block non-admins before touching state.voteLock
-	  if (!auto && !isAdmin) {
+	  // Check manual access before touching state.voteLock
+	  if (!auto && !isAdmin && !isRunner(message, config)) {
 		return message.reply("⚠️ You don’t have permission to use `!fv`.");
 	  }
 
-	  // ✅ Only admins reach here
+	  // Manual and automatic starts share the same vote locks.
 	  // Check every startup guard before acquiring the lock. Acquiring voteLock
 	  // before this check lets a duplicate trigger reject itself and strand it.
 	  if (state.isVoteStarting) {

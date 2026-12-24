@@ -1,5 +1,7 @@
 "use strict";
 
+const { isRunner } = require("../lib/guards");
+
 const { runRconCommand } = require("../services/rconClient");
 const { EmbedBuilder } = require("discord.js");
 const servers = require("../config/rcon");
@@ -137,7 +139,7 @@ module.exports = {
     /* ⚙️  Normal RCON commands                                              */
     /* ---------------------------------------------------------------------- */
     const rconRole = String(config.roles.admin || "");
-    if (!rconRole || !message.member.roles.cache.has(rconRole))
+    if (!(rconRole && message.member?.roles?.cache?.has(rconRole)) && !isRunner(message, config))
       return message.channel.send("🚫 No permission to use !rcon commands.");
 
     if (FORBIDDEN.includes(cmdLower))

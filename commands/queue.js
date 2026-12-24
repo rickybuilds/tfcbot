@@ -1,6 +1,8 @@
 // commands/queue.js
 "use strict";
 
+const { isRunner } = require("../lib/guards");
+
 const { EmbedBuilder } = require("discord.js");
 const { refreshBotName } = require("../lib/botName");
 const {
@@ -520,7 +522,7 @@ function register(reg, {
 
   const clear = async (message) => {
     if (String(message.channel?.id) !== String(config.channels.pickup)) return;
-    if (!isAdmin(message)) return message.channel.send("❌ You don’t have permission to use `!clear`.");
+    if (!isAdmin(message) && !isRunner(message, config)) return message.channel.send("❌ You don’t have permission to use `!clear`.");
 
     const h = state.vote;
     if (h) {

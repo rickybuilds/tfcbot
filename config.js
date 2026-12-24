@@ -28,6 +28,7 @@ module.exports = {
   // Roles
   roles: {
     admin: process.env.ADMIN_ROLE_ID,
+    runner: process.env.RUNNER_ROLE_ID?.trim(),
     privacy: process.env.PRIVACY_ROLE_ID, //currently not used
     player: process.env.PRIVACY_ROLE_ID,
     captain: process.env.CAPTAIN_ROLE_ID, //currently not used

@@ -2,7 +2,7 @@
 "use strict";
 
 const { EmbedBuilder } = require("discord.js");
-const { isAdmin } = require("../lib/guards");
+const { isAdmin, isRunner } = require("../lib/guards");
 
 function register(reg, { config }) {
   reg.set("help", async (message) => {
@@ -55,6 +55,18 @@ function register(reg, { config }) {
       name:"Prediction Owner Controls",
       value:"`!pred unresolved` privately lists unfinished prediction games. Use `!pred status <matchId>` for details and `!pred audit <matchId|userId>` for history. `!pred settle <matchId> <blue|red|tie> <reason>` recovers a reviewed game matching its completed official report, after private confirmation. `!loan @player <points>` offers a loan up to 25% of settled casino wagers for the player to accept, with 10% interest; 10% of winning profit (rounded down to whole points) automatically repays the loan. These remain available with predictions disabled.",
     });
+
+    if (!admin && isRunner(message, config)) {
+      emb.addFields({
+        name: "Runner Commands",
+        value: [
+          "`!fv` — Start map/server vote",
+          "`!clear` — Reset queue and cancel votes in pickup",
+          "`!kick @user` — Remove a player from the queue",
+          "`!rcon <server> <command>` — Run a game-server console command",
+        ].join("\n"),
+      });
+    }
 
     // ---------------- Admin Commands ----------------
     if (admin) {
@@ -112,7 +124,7 @@ function register(reg, { config }) {
         {
           name: "🖥️ Server & RCON",
           value:
-            "`!rcon <server> <command>` — Run RCON command (admin-only)\n" +
+            "`!rcon <server> <command>` — Run RCON command\n" +
             "`!timeleft [server]` — Show live match map/timeleft info",
         }
       );
