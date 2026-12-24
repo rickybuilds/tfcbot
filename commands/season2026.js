@@ -546,12 +546,12 @@ async function deliver(client) {
   }
 }
 async function control(op) {
-  if (!live || !closed() || !["activate", "rollback", "check"].includes(op))
+  if (!live || !closed() || !["stage", "activate", "rollback", "check"].includes(op))
     throw Error("Disabled");
   await promisify(execFile)(
     "/usr/bin/systemctl",
     ["start", "noname-season@" + op + ".service"],
-    { timeout: 620000 },
+    { timeout: 61 * 60 * 1000 },
   );
 }
 async function announcementChannel(client) {
@@ -580,6 +580,10 @@ async function launch(client, digest) {
   const channel = await announcementChannel(client);
   setPhase("deploying");
   try {
+    // Only the owner confirmation handler reaches this point. The host consumes
+    // this single-use approval before rechecking the exact archive and live DB.
+    if (!closed() || ready().digest !== digest) throw Error("Candidate changed");
+    fs.writeFileSync(path + "approve", digest, { flag: "wx", mode: 0o600 });
     await control("activate");
     if (
       fs.readFileSync(path + "active", "utf8") !== digest ||
@@ -615,7 +619,7 @@ async function launch(client, digest) {
   void deliver(client).catch(() => setPhase("paused"));
 }
 async function panel(client, op) {
-  if (busy) return { content: "Operation already running." };
+  if (busy && op !== "launch" && op !== "status") return { content: "Operation already running." };
   if (op === "status")
     return {
       content:
@@ -626,7 +630,11 @@ async function panel(client, op) {
         " · announcement " +
         (campaign().announcement || "none") +
         " · " +
-        (active() ? "public" : "private or unverified"),
+        (active() ? "public" : "private or unverified") +
+        "\nMode: " + env.SEASON26_MODE +
+        (closed() ? " | cutoff reached" : " | locked until Jan 1, 2027 at 12:00 AM EST") +
+        (busy ? " | operation in progress" : "") +
+        (live ? "\nUpdates: " + (env.WRAPPED_UPDATES_CHANNEL ? "<#" + env.WRAPPED_UPDATES_CHANNEL + ">" : "not configured") : ""),
     };
   if (!live || !closed())
     return { content: "Live controls disabled. Use !release2026 preview." };
@@ -638,12 +646,16 @@ async function panel(client, op) {
   if (!["launch", "rollback", "resume"].includes(op))
     return { content: "Use preview, status, pause, resume or rollback." };
   let detail = "";
+  let digest = null;
   if (op === "launch") {
+    if (!["private", "rolledback"].includes(campaign().status) || fs.existsSync(path + "active"))
+      return { content: "Release already started. Use !release2026 status." };
     await announcementChannel(client);
-    await control("check");
+    await control("stage");
     const report = ready();
-    if (fs.readFileSync(path + "approve", "utf8").trim() !== report.digest)
-      throw Error("No approval");
+    await announcementChannel(client);
+    if (!closed() || !/^[a-f0-9]{64}$/.test(report.digest)) throw Error("Invalid candidate");
+    digest = report.digest;
     detail =
       "\nVerified backup, build and archive " +
       report.revision.slice(0, 10) +
@@ -653,7 +665,8 @@ async function panel(client, op) {
       report.players +
       " players · " +
       report.missing.length +
-      " missing stats.\nSwitch the main website, announce in <#" +
+      " historical games without stats. Last pickup: " + report.last +
+      "\nPublish Wrapped, announce in <#" +
       env.WRAPPED_UPDATES_CHANNEL +
       "> and send opted-in DMs.";
   }
@@ -673,7 +686,7 @@ async function panel(client, op) {
   pending.set(token, {
     op,
     expires: Date.now() + 90000,
-    digest: op === "launch" ? ready().digest : null,
+    digest,
   });
   return {
     content:
@@ -768,10 +781,29 @@ function register(reg, client) {
             action("Opt out", "off"),
           ),
         });
-      if (
-        op === "preview" ||
-        (op === "launch" && (!admin || !live || !closed()))
-      ) {
+      if (op === "launch") {
+        if (!admin) return;
+        if (!closed()) return m.reply("Wrapped is locked until January 1, 2027 at 12:00 AM EST. Use !release2026 preview for rehearsal.");
+        if (!live) return m.reply("Live mode is disabled. No archive was started.");
+        if (busy) return m.reply("Operation already running.");
+        pending.clear();
+        busy = true;
+        try {
+          const progress = await m.reply("Preparing the final 2026 backup, player cards and archive. Wrapped stays private until you confirm.");
+          const panelData = await panel(client, op);
+          if (panelData.components && (!closed() || !previewer(m, m.author.id))) {
+            pending.clear();
+            throw Error("Launch channel or time changed");
+          }
+          return await progress.edit({ ...safe, ...panelData });
+        } catch (error) {
+          pending.clear();
+          throw error;
+        } finally {
+          busy = false;
+        }
+      }
+      if (op === "preview") {
         await m.reply(await rehearse(m.author.id,
           (m.member || m.author).displayAvatarURL({ size: 128 }),
         ));
@@ -781,7 +813,9 @@ function register(reg, client) {
       return await m.reply({ ...safe, ...(await panel(client, op)) });
     } catch {
       return m.reply(
-        "Check the review socket, candidate, channel permissions and service logs. Use !release2026 status before retrying.",
+        op === "launch"
+          ? "Preparation failed. Nothing was published. Check final imports, channel permissions and the noname-season@stage journal, then retry !release2026."
+          : "Check the review socket, candidate, channel permissions and service logs. Use !release2026 status before retrying.",
       );
     }
   });
