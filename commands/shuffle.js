@@ -1,5 +1,6 @@
 "use strict";
 
+const { isRunner } = require("../lib/guards");
 const { EmbedBuilder } = require("discord.js");
 const {
   buildMatchScenarios,
@@ -51,7 +52,7 @@ function loadSnapshot(raw) {
 
 module.exports = {
   name: "shuffle",
-  description: "Admin-only: Apply a numbered Elo scenario to a live match.",
+  description: "Apply a numbered Elo scenario to a live match.",
   usage: "!shuffle <matchId> [scenarioNumber]",
 
   async execute(message, args, ctx) {
@@ -59,7 +60,7 @@ module.exports = {
 
     const adminRoleId = config.roles.admin;
     const hasAdmin = message.member?.roles?.cache?.has(adminRoleId);
-    if (!hasAdmin) return message.reply("🚫 You don’t have permission to use this command.");
+    if (!hasAdmin && !isRunner(message, config)) return message.reply("🚫 You don’t have permission to use this command.");
 
     const matchId = args[0];
     if (!matchId) return message.reply("Usage: `!shuffle <matchId> [scenarioNumber]`");
@@ -69,7 +70,7 @@ module.exports = {
       return message.reply("⚠️ The scenario must be a whole number, such as `3`.");
     }
 
-    console.log(`[ADMIN] ${message.author.tag} used !shuffle ${matchId}${requested ? ` ${requested}` : ""}`);
+    console.log(`[SHUFFLE] ${message.author.tag} used !shuffle ${matchId}${requested ? ` ${requested}` : ""}`);
 
     const db = elo?.db;
     if (!db?.prepare) return message.reply("❌ The Elo database is unavailable.");

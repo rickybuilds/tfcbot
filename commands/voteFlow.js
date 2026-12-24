@@ -409,13 +409,11 @@ global.runFullVoteFlow = (message) =>
 console.log("[autoFullVote] full vote runner registered globally");
 
 registry.set("cancelvote", async (message) => {
-  const ADMIN_ROLE = config.roles.admin || "";
-  const isAdmin = ADMIN_ROLE && message.member?.roles?.cache?.has(ADMIN_ROLE);
-  if (!isAdmin) {
-    return;
-  }
+  const admin = config.roles.admin;
+  if (!(admin && message.member?.roles?.cache?.has(admin)) && !isRunner(message, config)) return;
   return cancelVote(message, config, state, elo, privacy);
 });
+registry.set("requeue", registry.get("cancelvote"));
 
 	/* --------------------------- manual !vote ping --------------------------- */
 	registry.set("vote", async (message) => {
@@ -451,14 +449,6 @@ registry.set("cancelvote", async (message) => {
 	  }
 	});
 
-registry.set("requeue", async (message) => {
-  const ADMIN_ROLE = config.roles.admin || "";
-  const isAdmin = ADMIN_ROLE && message.member?.roles?.cache?.has(ADMIN_ROLE);
-  if (!isAdmin) {
-    return;
-  }
-  return cancelVote(message, config, state, elo, privacy);
-});
 
 }
 

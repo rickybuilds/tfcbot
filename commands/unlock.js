@@ -2,18 +2,18 @@
 
 /**
  * !unlock <matchId>
- * Admin-only command to manually clear a stuck server lock.
+ * Command to manually clear a stuck server lock.
  * Only allowed in MAPS_CHANNEL_ID.
  */
 
-const { isAdmin } = require("../lib/guards");
+const { isAdmin, isRunner } = require("../lib/guards");
 const { state, unlockServer } = require("../lib/state");
 const sqlite3 = require("sqlite3").verbose();
 const path = require("path");
 
 module.exports = {
   name: "unlock",
-  description: "Force-unlock a stuck server (admin only). Usage: !unlock <matchId>",
+  description: "Force-unlock a stuck server. Usage: !unlock <matchId>",
 
   async execute(message, args, deps) {
     try {
@@ -22,8 +22,7 @@ module.exports = {
         return message.reply("⚠️ This command can only be used in the maps/admin channel.");
       }
 
-      // ✅ admin check
-      if (!isAdmin(message)) {
+      if (!isAdmin(message) && !isRunner(message, deps.config)) {
         return message.reply("🚫 You do not have permission to use this command.");
       }
 

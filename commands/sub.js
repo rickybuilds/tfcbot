@@ -1,7 +1,7 @@
 //commands/sub.js
 "use strict";
 
-const { isAdmin } = require("../lib/guards");
+const { isAdmin, isRunner } = require("../lib/guards");
 const {
   buildTeamObjects,
   generateFairScenarios,
@@ -83,7 +83,7 @@ function replaceCaptainId(captains, oldId, newId) {
 async function run(message, args, deps) {
   const { state, matchesStore, elo, config, privacy, settings, streaks } = deps;
 
-  if (!isAdmin(message)) {
+  if (!isAdmin(message) && !isRunner(message, config)) {
     return message.channel.send("❌ You don’t have permission to use `!sub`.");
   }
 

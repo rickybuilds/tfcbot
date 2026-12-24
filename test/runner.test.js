@@ -20,6 +20,7 @@ test("only designated pickup controls accept the runner role", async t => {
   const commands = new Map();
   const state = { queue: [], isVoteStarting: true };
   const deps = { config, state };
+  t.mock.method(require("../commands/queue"), "postQueueBoard", async () => {});
   for (const name of ["queue", "voteFlow", "moderation", "help"]) {
     require("../commands/" + name).register(commands, deps);
   }
@@ -34,12 +35,40 @@ test("only designated pickup controls accept the runner role", async t => {
   assert.match(await commands.get("clear")(msg), /permission/);
   assert.equal(await commands.get("kick")(msg), undefined);
   assert.match(await rcon.execute(msg, ["quit"], deps), /permission/);
+  // Permission and usage checks run before unlock opens SQLite.
+  const sqlite = require.resolve("sqlite3");
+  require.cache[sqlite] = { id: sqlite, loaded: true, exports: { verbose: () => ({}) } };
+  t.after(() => { delete require.cache[sqlite]; });
+  const mapsMsg = { ...msg, channel: { id: process.env.MAPS_CHANNEL_ID || "" } };
+  const matchCommands = [
+    () => require("../commands/unlock").execute(mapsMsg, [], deps),
+    () => require("../commands/shuffle").execute(msg, [], deps),
+    () => require("../commands/sub").run(msg, [], deps),
+  ];
+  for (const run of matchCommands) assert.match(await run(), /permission/);
+  assert.equal(await commands.get("addplayer")(msg), undefined);
+  for (const name of ["cancelvote", "requeue"]) {
+    state.isVotingInProgress = true;
+    await commands.get(name)(msg);
+    assert.equal(state.isVotingInProgress, true);
+  }
   roles.add("runner");
+  for (const run of matchCommands) assert.match(await run(), /Usage/);
+  assert.match(await commands.get("addplayer")(msg), /Usage/);
+  const mention = { mentions: { users: { first: () => ({ id: "other" }) } } };
+  assert.equal(await commands.get("addcap")({ ...msg, ...mention }), undefined);
+  assert.deepEqual(state.queue, []);
   assert.match(await commands.get("fv")(msg), /already/);
   assert.match(await commands.get("kick")(msg), /Usage/);
   assert.match(await rcon.execute(msg, ["quit"], deps), /ignored/);
   assert.equal(await commands.get("ban")(msg), undefined);
-  assert.equal(await commands.get("cancelvote")(msg), undefined);
+  for (const name of ["cancelvote", "requeue"]) {
+    state.isVotingInProgress = true;
+    state.queueSnapshot = [{ id: name }];
+    await commands.get(name)(msg);
+    assert.equal(state.isVotingInProgress, false);
+    assert.deepEqual(state.queue, [{ id: name }]);
+  }
   let fields;
   msg.author.send = async ({ embeds }) => { fields = embeds[0].data.fields; };
   await commands.get("help")(msg);

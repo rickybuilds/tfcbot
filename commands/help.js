@@ -61,6 +61,11 @@ function register(reg, { config }) {
         name: "Runner Commands",
         value: [
           "`!fv` — Start map/server vote",
+          "`!cancelvote` / `!requeue` — Cancel voting and restore the saved queue",
+          "`!addplayer @user` — Add a player to the pickup queue",
+          "`!unlock <matchId>` — Unlock a stuck server in the maps channel",
+          "`!shuffle <matchId> [#]` — Apply the next or a numbered team split",
+          "`!sub <old> <new> [matchId]` — Replace a player in a match",
           "`!clear` — Reset queue and cancel votes in pickup",
           "`!kick @user` — Remove a player from the queue",
           "`!rcon <server> <command>` — Run a game-server console command",

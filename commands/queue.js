@@ -554,7 +554,7 @@ function register(reg, {
 
   const addplayer = async (message, asCaptain = false) => {
     if (String(message.channel?.id) !== String(config.channels.pickup)) return;
-    if (!isAdmin(message)) return;
+    if (!isAdmin(message) && (asCaptain || !isRunner(message, config))) return;
 	const target = message.mentions?.users?.first();
 	if (!target) return message.channel.send(asCaptain ? "Usage: `!addcap @user`" : "Usage: `!addplayer @user`");
 
