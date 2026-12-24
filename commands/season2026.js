@@ -245,7 +245,8 @@ function consent(id, on) {
   store()
     .prepare(
       `INSERT INTO recipients (id,consent,stamp) VALUES(?,?,?)
-    ON CONFLICT(id) DO UPDATE SET consent=excluded.consent,stamp=excluded.stamp`,
+    ON CONFLICT(id) DO UPDATE SET consent=excluded.consent,stamp=excluded.stamp
+    WHERE recipients.consent <> excluded.consent OR recipients.stamp IS NULL`,
     )
     .run(id, +on, Date.now());
   return on
@@ -263,16 +264,25 @@ function counts() {
       .join(", ") || "No subscriptions"
   );
 }
+const signupTime = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  month: "short", day: "numeric", year: "numeric",
+  hour: "numeric", minute: "2-digit", hour12: true, timeZoneName: "short",
+});
+
 function signupList(requestedPage) {
   const subscribers = store().prepare(
-    "SELECT id FROM recipients WHERE consent=1 ORDER BY stamp, id",
+    "SELECT id, stamp FROM recipients WHERE consent=1 ORDER BY stamp, id",
   ).all();
   const size = 25;
   const pages = Math.max(1, Math.ceil(subscribers.length / size));
   const page = Math.min(pages, Math.max(1, requestedPage));
   const start = (page - 1) * size;
   const names = subscribers.slice(start, start + size)
-    .map(({ id }, index) => (start + index + 1) + ". <@" + id + ">");
+    .map(({ id, stamp }, index) => {
+      const when = stamp ? signupTime.format(stamp) : "Time unavailable";
+      return (start + index + 1) + ". <@" + id + "> | " + when;
+    });
   const list = new EmbedBuilder()
     .setTitle("Wrapped DM signups (" + subscribers.length + ")")
     .setDescription(names.join("\n") || "Nobody has signed up yet.")
