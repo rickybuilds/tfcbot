@@ -244,22 +244,7 @@ function active() {
     return false;
   }
 }
-let signupLogo;
-async function loadSignupLogo(client) {
-  if (closed() || !client.guilds.cache.has(guild)) return;
-  try {
-    const manager = client.application.emojis;
-    const name = "noname_wrapped_nn";
-    const existing = (await manager.fetch()).find(emoji => emoji.name === name);
-    const logo = existing || await manager.create({
-      name,
-      attachment: require("node:path").join(__dirname, "../assets/noname-button.png"),
-    });
-    signupLogo = { id: logo.id, name: logo.name };
-  } catch (error) {
-    console.warn("[Wrapped] Using text-only signup button:", error.code || error.name);
-  }
-}
+const signupLogo = { name: "NoNamePUGS", id: "1585756406382858340" };
 
 // Only the newest queue board in each channel needs a signup row. Persist IDs
 // so a restart, including downtime at midnight, cannot strand the buttons.
@@ -268,7 +253,7 @@ function queueSignup(channel) {
   try {
     if (registrationOpen()) {
       const optIn = action("Opt In for 2026 NoName Wrapped", "notify");
-      if (signupLogo) optIn.setEmoji(signupLogo);
+      optIn.setEmoji(signupLogo);
       return row(optIn, action("Opt Out", "off"));
     }
   } catch {
@@ -1085,7 +1070,6 @@ function register(reg, client) {
   });
   if (!reviewOnly) client.once("clientReady", () => {
     void scheduleCleanup(client);
-    void loadSignupLogo(client);
   });
   if (live && campaign().status === "sending") setPhase("paused");
 }
