@@ -189,6 +189,20 @@
         "capValue": 1,
         "scoreValue": 10
       }
+    ],
+    "hammer2_b6": [
+      {
+        "trigger": "Blue Capture Point",
+        "team": "Blue",
+        "capValue": 1,
+        "scoreValue": 10
+      },
+      {
+        "trigger": "Red Capture Point",
+        "team": "Red",
+        "capValue": 1,
+        "scoreValue": 10
+      }
     ]
   }
 }

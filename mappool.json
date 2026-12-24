@@ -162,12 +162,6 @@
     "tier": 3
   },
   {
-    "key": "nexus-b2-8cde",
-    "name": "nexus_b4",
-    "mirv": 1,
-    "tier": 3
-  },
-  {
     "key": "massive-b7-e8dc",
     "name": "massive2_b9",
     "mirv": 1,
@@ -199,7 +193,7 @@
   },
   {
     "key": "mm-chateau-b1-780e",
-    "name": "mm_chateau_b4",
+    "name": "mm_chateau_b6",
     "mirv": 1,
     "tier": 1
   },

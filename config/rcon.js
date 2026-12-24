@@ -55,6 +55,24 @@ if (process.env.TFC_RCON_WEST_HOST) {
   };
 }
 
+if (process.env.TFC_RCON_FORTALEZA_HOST) {
+  servers.fortaleza = {
+    name: "TFC Brazil Server",
+    host: process.env.TFC_RCON_FORTALEZA_HOST,
+    port: parseInt(process.env.TFC_RCON_FORTALEZA_PORT || "27015", 10),
+    password: process.env.TFC_RCON_FORTALEZA_PASS,
+    url: "https://tinyurl.com/nonamefortaleza",
+    ssh: {
+      host: process.env.HL_SSH_HOST_FORTALEZA || process.env.HL_SSH_HOST,
+      port: parseInt(process.env.HL_SSH_PORT || "22", 10),
+      user: process.env.HL_SSH_USER,
+      pass: process.env.HL_SSH_PASS,
+    },
+    logDir: process.env.HL_REMOTE_LOG_DIR_FORTALEZA || process.env.HL_REMOTE_LOG_DIR,
+    hltvDir: process.env.HL_REMOTE_HLTV_DIR_FORTALEZA || process.env.HL_REMOTE_HLTV_DIR,
+  };
+}
+
 // Skill servers share the same host as their competitive counterpart but run
 // on port 27016. Keep them out of servers.json: that file is the source for
 // pickup server voting. These internal entries exist only so HLDS log events
