@@ -91,6 +91,7 @@ test("startup restores a second-half pickup and its locks without touching the s
   await send(player + ' changed role to "Soldier"');
   await send(player + ' disconnected');
   assert.deepEqual(classes(), {});
+  await send(player + ' changed role to "Medic"');
 
   clearTimeout(match.timeout);
   armed.clear();
@@ -100,6 +101,8 @@ test("startup restores a second-half pickup and its locks without touching the s
   recap.restoreActiveMatches();
   assert.deepEqual(armed.get("east")?.halfScores, [{ blue: 30, red: 10 }]);
   assert.deepEqual(armed.get("east")?.files, ["L1209001.log"]);
+  assert.deepEqual(armed.get("east")?.playerClasses, { blue: "Medic" });
+  assert.deepEqual(classes(), { blue: "Medic" });
 
   recap.disarmByIp("east");
   recap.restoreActiveMatches();

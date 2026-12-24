@@ -306,6 +306,11 @@ function attachAutoRecap(ctx, options = {}) {
           halfScores,
           liveCaps: live.liveCaps || 0,
           liveScore: live.currentScore || 0,
+          playerClasses: live.playerClasses && !live.mapInterrupted
+            ? Object.fromEntries(Object.entries(live.playerClasses).filter(
+              ([id, role]) => players.includes(id) && typeof role === "string"
+            ))
+            : undefined,
           lastCap: live.lastCap || null,
           liveEvents: Array.isArray(live.events) ? live.events : [],
           files: Array.isArray(live.files) ? live.files : [],
