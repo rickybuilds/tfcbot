@@ -250,7 +250,7 @@ function queueSignup(channel) {
   if (!configured || reviewOnly || channel.guildId !== guild || channel.id === room || closed()) return [];
   try {
     if (registrationOpen()) return row(
-      action("Opt In for 2026 NoName Wrapped (1 DM)", "notify", ButtonStyle.Primary),
+      action("Opt In for 2026 NoName Wrapped (1 DM)", "notify").setEmoji("\u{1F7E0}"),
       action("Opt Out", "off"),
     );
   } catch {

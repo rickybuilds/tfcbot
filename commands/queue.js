@@ -227,6 +227,7 @@ async function postQueueBoard(channel, state, elo, privacy) {
 
   const wrapped = require("./season2026");
   const components = wrapped.queueSignup(channel);
+  if (components.length) emb.setColor(0xff9e51);
   const sent = await channel.send({ embeds: [emb], components });
   if (components.length) wrapped.trackBoard(sent);
 }
