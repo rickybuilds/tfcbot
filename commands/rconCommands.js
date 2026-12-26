@@ -12,15 +12,7 @@ const FORBIDDEN = ["quit", "exit", "restart"];
 const publicServerEntries = () =>
   Object.entries(servers).filter(([, cfg]) => !cfg.trackingOnly);
 
-const classTags = {
-  scout: "SCT", sniper: "SNP", soldier: "SOL", demoman: "DEM", medic: "MED",
-  hwguy: "HW", pyro: "PYR", spy: "SPY", engineer: "ENG", civilian: "CIV",
-};
-
-function classTag(role) {
-  const key = typeof role === "string" && role.toLowerCase();
-  return Object.hasOwn(classTags, key) ? classTags[key] : undefined;
-}
+const { classTag, classBadge } = require("../services/classEmojis");
 
 async function queueClasses(match, serverKey) {
   try {
@@ -64,8 +56,8 @@ async function rosterFields(match, elo, guild, serverKey) {
         .replace(/\s+/g, " ").trim();
       const chars = Array.from(name);
       const short = chars.length > 14 ? chars.slice(0, 13).join("") + "…" : name;
-      const tag = classTag(match.playerClasses?.[id]) ?? classTag(fallback?.[id]) ?? "—";
-      return "`" + tag + "` " + escapeMarkdown(short);
+      const tag = classTag(match.playerClasses?.[id]) ?? classTag(fallback?.[id]);
+      return classBadge(tag) + " " + escapeMarkdown(short);
     });
     return [{
       name: index ? "🔴 Team 2" : "🔵 Team 1",

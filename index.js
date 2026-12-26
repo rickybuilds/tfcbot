@@ -463,6 +463,8 @@ registry.set(emilio.name.toLowerCase(), emilioHandler);
 
 client.once("clientReady", async () => {
   console.log(`Logged in as ${client.user.tag}`);
+  require("./services/classEmojis").registerClassEmojis(client.application)
+    .catch(error => console.warn("[class emojis] Registration unavailable:", error.message));
   require("./services/hltvHandoff").logCollectionStatus();
   require("./services/hltvReviewAlerts").startHltvReviewAlerts(client);
   startAronQueueWatcher({ client, channelId: config.channels.aronPickup });
