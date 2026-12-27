@@ -20,3 +20,28 @@ export function equipment(index) {
   icon.setAttribute("aria-hidden", "true");
   return icon;
 }
+
+// Mirrored team bases flank the bridge on the cabinet.
+export function fortSkyline() {
+  const base = (wall, trim, flip) => `
+    <g transform="${flip ? 'translate(600 0) scale(-1 1)' : ''}">
+      <path d="M0 38L50 12l64 30 69-5 44 29v26H0Z" fill="#27313c"/>
+      <path d="M0 43h104v44H0zM99 50h76v35H99z" fill="${wall}"/>
+      <path d="M0 41h104v5H0zM98 48h79v5H98zM0 65h178v4H0z" fill="${trim}"/>
+      <path d="M5 50h86v10H5zM113 55h52v8h-52zM43 73h40v15H43zM122 72h30v15h-30z" fill="#111922"/>
+      <path d="M13 51h12m5 0h12m17 0h12m50 6h12m6 0h12" stroke="#ffce85" stroke-width="3"/>
+      <path d="M94 43V6m3 18q35 9 54-5" fill="none" stroke="#1b212d" stroke-width="3"/>
+      <path d="M96 7q12-5 22 0t23 0l-6 9 7 8q-10 4-23-1t-23 1Z" fill="${trim}"/>
+      <path d="M0 88h201v13H0zM160 78h141v5H160zM185 82h6v18h-6zM240 82h6v18h-6z" fill="#141d27"/>
+      <path d="M185 78v-9h116" fill="none" stroke="#171e28" stroke-width="2"/>
+    </g>`;
+  const scene = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 100">
+    <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#263654"/><stop offset=".75" stop-color="#efa879"/><stop offset="1" stop-color="#405368"/></linearGradient></defs>
+    <path fill="url(#sky)" d="M0 0h600v100H0z"/>
+    <path fill="#50516a" d="M0 72L138 25l35 21 48-28 79 48 85-39 39 20 40-24 136 47v30H0Z"/>
+    <path fill="#284256" d="M0 86h600v14H0z"/>
+    ${base('#8c3631','#ff6449',false)}${base('#26518c','#54baff',true)}
+    <path d="M210 91h44m37 4h40m17-6h36" stroke="#ffa872" opacity=".65"/>
+    </svg>`;
+  return 'url("data:image/svg+xml,' + encodeURIComponent(scene) + '")';
+}

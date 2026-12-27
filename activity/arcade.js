@@ -1,4 +1,5 @@
-import { equipment } from "./equipment";
+import { slotAudio } from "./slotAudio";
+import { equipment, fortSkyline } from "./equipment";
 import {
   names,
   symbols,
@@ -33,34 +34,44 @@ function land(tile, id) {
   tile.dataset.icon = id;
 }
 
-async function spinReel(reel, index, result) {
-  const strip = make("span", "", "reel-strip");
-  const steps = 8 + index * 3;
-  let symbol = Math.floor(Math.random() * symbols.length);
-  for (let i = 0; i < steps; i++) {
-    const cell = make("span");
-    cell.append(equipment(symbol));
-    strip.append(cell);
-    const offset = 1 + Math.floor(Math.random() * (symbols.length - 1));
-    symbol = (symbol + offset) % symbols.length;
+async function rollColumn(grid, tiles, column, sound, quick) {
+  const drum = make("div", "", "fort-drum");
+  const tape = make("div", "", "fort-tape");
+  drum.append(tape);
+  grid.append(drum);
+  if (sound) {
+    const steps = (quick ? 10 : 16) + column * 4;
+    const runway = document.createDocumentFragment();
+    for (let i = 0; i < steps; i++) {
+      const slot = make("span", "", "solo-reel");
+      slot.append(equipment(Math.floor(Math.random() * symbols.length)));
+      runway.append(slot);
+    }
+    tape.append(runway, ...tiles);
+    drum.setAttribute("aria-hidden", "true");
+    const end = -100 * steps / 3;
+    const duration = (quick ? 620 : 1000) + column * (quick ? 115 : 185);
+    await tape.animate([
+      { transform: "translateY(0)", easing: "cubic-bezier(.28,.04,.44,1)" },
+      { transform: "translateY(" + (end - 1.6) + "%)", offset: .92 },
+      { transform: "translateY(" + end + "%)" },
+    ], { duration, delay: column * 30, fill: "backwards" }).finished;
+    sound.play("stop");
+    if (tiles.some(tile => tile.dataset.icon === "7")) sound.play("flag");
+    drum.removeAttribute("aria-hidden");
   }
-  reel.setAttribute("aria-hidden", "true");
-  reel.append(strip);
-  await strip.animate(
-    [{ transform: "translateY(0)" }, { transform: "translateY(-" + (steps - 1) * 100 + "%)" }],
-    { duration: steps * 44, easing: "cubic-bezier(.35,0,.4,1)" },
-  ).finished;
-  land(reel, result);
-  reel.removeAttribute("aria-hidden");
+  tape.replaceChildren(...tiles);
 }
 
-async function showSlots(stage, result, animate, status) {
+async function showSlots(stage, result, animate, status, sound) {
   const frames = result?.frames || [{ grid: [1,0,3,4,6,2,5,7,1,3,4,0,2,5,7], wins: [] }];
   const header = make("strong");
   const grid = make("div", "", "vault-grid");
   const footer = make("div");
   const banner = make("div", "", "fort-banner");
-  banner.append(make("b", "RED"), make("strong", "2FORT  /  CTF"), make("b", "BLUE"));
+  banner.style.backgroundImage = fortSkyline();
+  banner.append(make("strong", "2FORT"));
+  footer.className = "fort-readout";
   const defense = make("div", "", "sentry-log");
   stage.append(banner, header, grid, footer, defense);
   const motion = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -68,16 +79,17 @@ async function showSlots(stage, result, animate, status) {
   async function show(index, spin) {
     const f = frames[index];
     defense.replaceChildren();
+    footer.dataset.win = "false";
     header.textContent = f.spin ? "FREE SPIN " + f.spin + "  ·  " + f.boost + "×  ·  FLAGS " + f.meter + "/3"
       : "TEAM FORTRESS CLASSIC   •   1.6";
     footer.textContent = spin ? "Spinning…" : "";
     grid.replaceChildren();
     const tiles = f.grid.map(() => make("span", "", "solo-reel"));
-    grid.append(...tiles);
-    await Promise.all(tiles.map((tile, i) => {
-      if (spin) return spinReel(tile, Math.floor(i / 3), f.grid[i]);
-      land(tile, f.grid[i]);
-    }));
+    tiles.forEach((tile, i) => land(tile, f.grid[i]));
+    if (spin) sound.play("spin");
+    await Promise.all(Array.from({ length: 5 }, (_, col) =>
+      rollColumn(grid, tiles.slice(col * 3, col * 3 + 3), col, spin && sound, f.spin > 0)
+    ));
     if (!result) {
       footer.textContent = "Spy is wild   ·   3 flags start a capture run";
       return;
@@ -93,11 +105,17 @@ async function showSlots(stage, result, animate, status) {
       svg.append(path);
     }
     grid.append(svg);
+    if (spin && !skip) {
+      if (f.extra) sound.play("bonus");
+      else if (f.wins.length) sound.play("win");
+    }
     for (const round of f.defenses) {
       const log = make("div");
       defense.append(log);
       for (const [i, shot] of round.shots.entries()) {
         if (!spin && i < round.shots.length - 1) continue;
+        if (spin && !skip) sound.play(shot.hit ? "defense" : "stop");
+        log.dataset.hit = String(shot.hit);
         log.textContent = "SENTRY DEFENSE  /  LV " + shot.level + "  ·  " +
           round.shots.slice(0, i + 1).map(s => s.hit ? "◆" : "○").join(" ") +
           (i === round.shots.length - 1 ? "  +" + round.award + "×" : "  ·  " + shot.left + " left");
@@ -105,8 +123,10 @@ async function showSlots(stage, result, animate, status) {
       }
     }
     const bank = result.perLine * f.units;
+    const gain = bank - (frames[index - 1]?.units || 0) * result.perLine;
+    footer.dataset.win = String(gain > 0);
     footer.textContent = [f.extra && "+" + f.extra + " free spins", f.award && "Defense +" + f.award + "×",
-      f.wins.length + " hits", bank + " pts total"].filter(Boolean).join(" · ");
+      f.wins.length + (f.wins.length === 1 ? " hit" : " hits"), bank.toLocaleString() + " pts total"].filter(Boolean).join(" · ");
     if (spin) status.textContent = f.remaining ? f.remaining + " free spins remaining" : "Settling…";
   }
   if (motion) {
@@ -125,7 +145,10 @@ async function showSlots(stage, result, animate, status) {
     } finally {
       finish.remove();
     }
-  } else await show(frames.length - 1, false);
+  } else {
+    await show(frames.length - 1, false);
+    if (animate) sound.play(frames.length > 1 ? "bonus" : result.returned ? "win" : "stop");
+  }
   if (frames.length > 1) {
     const review = make("select");
     review.setAttribute("aria-label", "Review bonus spins");
@@ -177,7 +200,11 @@ export function setupArcade(api) {
   for (const [game, name] of Object.entries(names)) {
     const tab = make("button", name);
     tab.dataset.game = game;
-    el("casino-games").append(tab);
+    const nav = el("casino-games");
+    const lobby = nav.querySelector('[data-game="casino"]');
+    if (game === "slots" && lobby) lobby.after(tab);
+    else nav.append(tab);
+    const sound = game === "slots" ? slotAudio() : null;
     const panel = make("section", "", "casino-game");
     panel.id = game;
     panel.hidden = true;
@@ -214,7 +241,7 @@ export function setupArcade(api) {
       label.replaceChildren("Bet per line", perLine);
       for (const cents of denominations) {
         const amount = cents < 100 ? cents + "¢" : "$" + cents / 100;
-        perLine.add(new Option(amount + " · " + cents + " pts", cents));
+        perLine.add(new Option(amount + " · " + cents + (cents === 1 ? " pt" : " pts"), cents));
       }
       const description = make("p");
       const confirm = make("button");
@@ -291,6 +318,9 @@ export function setupArcade(api) {
         pays.append(make("b", symbols[i]), ...row.map(n => make("span", n + "×")));
       });
       help.append(make("summary", "Paytable & bonus rules"), pays, panel.lastElementChild);
+      const heading = make("div", "", "fort-heading");
+      heading.append(panel.firstElementChild, sound.button);
+      panel.prepend(heading);
       controls.before(stop);
       panel.append(help);
     }
@@ -302,6 +332,7 @@ export function setupArcade(api) {
       request;
     function button(text, action) {
       const node = make("button", text);
+      if (game === "slots" && action === "start") node.className = "fort-spin";
       node.onclick = action ? () => run(action) : () => load();
       controls.append(node);
     }
@@ -331,7 +362,7 @@ export function setupArcade(api) {
       }
       const animations = [];
       if (game === "slots") {
-        await showSlots(stage, result, animate, status);
+        await showSlots(stage, result, animate, status, sound);
       } else if (game === "plinko") animations.push(board(stage, result));
       else {
         const cards =
@@ -376,6 +407,7 @@ export function setupArcade(api) {
     }
     function run(action) {
       if (busy || (game !== "slots" && action === "start" && !stake.reportValidity())) return;
+      sound?.unlock();
       request = {
         id: crypto.randomUUID(),
         action,
@@ -416,7 +448,7 @@ export function setupArcade(api) {
         busy = false;
       }
     }
-    panels.set(game, { panel, stake, load, stopAuto });
+    panels.set(game, { panel, stake, load, stopAuto, sound });
   }
   return {
     limit(max) {
@@ -426,10 +458,14 @@ export function setupArcade(api) {
       }
     },
     select(game) {
-      for (const [name, { panel, load, stopAuto }] of panels) {
+      for (const [name, { panel, load, stopAuto, sound }] of panels) {
         stopAuto();
         panel.hidden = game !== name;
-        if (!panel.hidden) void load();
+        if (panel.hidden) sound?.silence();
+        else {
+          sound?.enable();
+          void load();
+        }
       }
     },
   };
