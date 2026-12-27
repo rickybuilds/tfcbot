@@ -453,22 +453,22 @@ header small{text-transform:uppercase;letter-spacing:.12em;font:bold 10px/1.3 sy
   #table .craps-recent { grid-column: 3; }
 }
 
-#slots .arcade-stage{flex-direction:column;gap:10px;padding:10px;background:repeating-linear-gradient(0deg,#0002 0 1px,transparent 1px 4px),linear-gradient(115deg,#402525,#15191b 42% 58%,#18344b);color:#ffce78;text-align:center;border:3px ridge #7e827c;box-shadow:inset 0 0 25px #000;border-radius:5px;font:bold 13px monospace}
+#slots .arcade-stage{align-self:start;min-width:0;flex-direction:column;gap:8px;padding:10px;background:repeating-linear-gradient(0deg,#0002 0 1px,transparent 1px 4px),linear-gradient(115deg,#402525,#15191b 42% 58%,#18344b);color:#ffce78;text-align:center;border:1px solid #4c6277;box-shadow:inset 0 0 25px #000;border-radius:14px;font:bold 13px system-ui}
 .fort-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 #slots .fort-heading h2{margin:0}
 .fort-sound{font:700 12px system-ui;color:#ffdc95;background:#17222b;border-color:#866944}
-.fort-banner{display:grid;place-items:center;width:min(100%,560px);aspect-ratio:6;background-size:100% 100%;border-block:1px solid #92856a;container-type:inline-size}
+.fort-banner{display:grid;place-items:center;width:min(100%,650px);aspect-ratio:6;background-size:100% 100%;border-block:1px solid #92856a;container-type:inline-size}
 .fort-banner strong{font:italic 1000 9cqw/.95 Impact,system-ui;letter-spacing:.04em;color:#ffe9aa;-webkit-text-stroke:.25cqw #371d0c;text-shadow:0 .55cqw #ce7632,0 1cqw #1b1617,0 0 2cqw #000}
-.vault-grid{position:relative;display:grid;grid-template:100%/repeat(5,20%);width:min(100%,560px);aspect-ratio:5/3;container-type:inline-size;background:#070d13;box-shadow:0 0 0 2px #545956,0 4px 12px #0009}
+.vault-grid{position:relative;display:grid;grid-template:100%/repeat(5,20%);width:min(100%,650px);aspect-ratio:5/3;container-type:inline-size;background:#070d13;box-shadow:0 0 0 2px #545956,0 4px 12px #0009}
 .fort-drum{overflow:hidden;position:relative}
 /* Extra symbols on a spinning strip must not size the three-row window. */
 .fort-tape{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center}
-.vault-grid .solo-reel{flex:0 0 32%;width:96%;margin:2% 0;max-width:none;border-radius:1cqw;background:radial-gradient(ellipse at 50% 20%,#475861,#182128 80%);border:1px solid #566068;box-shadow:inset 0 -3px #090e22,inset 0 1px #ffffff30;color:#f3dfb1}
+.vault-grid .solo-reel{flex:0 0 32%;width:96%;margin:2% 0;max-width:none;border-radius:1.3cqw;background:radial-gradient(ellipse at 50% 40%,#395370,#14233a 80%);border:1px solid #3c5571;box-shadow:inset 0 -3px #090e22,inset 0 1px #ffffff30;color:#f3dfb1}
 .vault-grid .solo-reel:after{content:"";position:absolute;inset:0;background:linear-gradient(155deg,#fff2,transparent 40%,#0001 41%,transparent 70%)}
 .vault-grid i{display:block;width:84%;height:78%;background:center/contain no-repeat;filter:drop-shadow(1px 3px 2px #0009)}
 .vault-grid .solo-reel>i{position:absolute;top:1%}
-.vault-grid b{position:absolute;bottom:5%;font:800 1.95cqw system-ui;text-transform:uppercase;letter-spacing:.05em;text-shadow:0 1px 2px #000}
-.fort-readout{width:min(100%,560px);padding:9px 3px;border-block:1px solid #65655a;background:#0b1218;color:#d9e1d5;min-height:36px}
+.vault-grid .solo-reel>b{position:absolute;bottom:5%;font:800 1.95cqw system-ui;text-transform:uppercase;letter-spacing:.05em;text-shadow:0 1px 2px #000}
+.fort-readout{width:min(100%,650px);padding:9px 3px;border-block:1px solid #65655a;background:#0b1218;color:#d9e1d5;min-height:36px}
 .fort-readout[data-win=true]{color:#ffd26f;text-shadow:0 0 10px #ffb73588}
 .sentry-log [data-hit=true]{color:#fff3a5}
 @media(prefers-reduced-motion:no-preference){
@@ -489,14 +489,57 @@ header small{text-transform:uppercase;letter-spacing:.12em;font:bold 10px/1.3 sy
 .sentry-log:empty{display:none}
 .fort-pays{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:12px 0;font-size:13px}
 #slots select{display:block;max-width:100%;background:#111b30;color:#ffda83;border:1px solid #997843;border-radius:8px;padding:8px;min-height:42px;font:inherit}
-#slots output{padding:12px 4px;color:#ffda83;font-weight:700}
-#slots .casino-controls small,#slots .bonus-buy{flex-basis:100%}
-#slots .bonus-buy{background:#17222b;border:1px solid #977d52;border-radius:8px;padding:12px}
-#slots summary{cursor:pointer;color:#ffda83}
-#slots .fort-spin{flex:1 0 110px;min-height:46px;font:900 16px system-ui;letter-spacing:.12em;text-transform:uppercase;box-shadow:inset 0 2px #ffedb5,0 3px #945d22}
-@media(max-width:540px){
-  #slots .fort-spin{flex-basis:100%}
-  #slots .casino-controls>label{flex:1 1 100px;min-width:0}
-  #slots .casino-controls>label select{width:100%}
-  #slots output{font-size:13px}
+#slots{--gold:#ffd480;--edge:#344660;background:linear-gradient(145deg,#162941,#0c1625 70%);border:1px solid var(--edge);border-radius:18px;padding:clamp(8px,1.6vw,16px);color:#f4f8ff;box-shadow:0 14px 38px #0004}
+#slots:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:14px}
+#slots .fort-heading,#slots>details{grid-column:1/-1}
+#slots .fort-heading{gap:7px;margin:0}
+#slots .fort-heading h2{margin-right:auto;font:900 italic 22px/1 system-ui;text-transform:uppercase;letter-spacing:-.05em}
+#slots .fort-heading button{font:700 12px system-ui;background:#0f1b2b;color:#bcd0e7;border-color:var(--edge);min-height:36px}
+#slots .fort-heading [aria-pressed=true]{color:#ffe0a2;border-color:#997338;background:#352c21}
+.fort-hud,.fort-meters{display:flex;justify-content:space-evenly;width:100%;text-transform:uppercase;font:700 10px system-ui;letter-spacing:.09em;color:#a4bbd7}
+.fort-hud span{display:flex;gap:6px;align-items:center}
+.fort-hud b{font-size:12px;color:var(--gold)}
+.fort-console{align-self:start;min-width:0;background:#101d2f;border:1px solid var(--edge);border-radius:14px;padding:12px}
+.fort-meters div{flex:1;min-width:0}
+.fort-meters div+div{text-align:right;color:var(--gold)}
+.fort-meters b,#slots output b{display:block;font:bold 18px/1.45 system-ui;color:white;letter-spacing:0;overflow-wrap:anywhere}
+.fort-meters div+div b{color:var(--gold)}
+.fort-console p{font:500 13px/1.4 system-ui;margin:7px 0;color:#c6d5e9}
+#slots .casino-controls{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:12px 0 0}
+#slots .casino-controls>label,#slots output{min-width:0;color:#adc2dc;font:700 11px system-ui;text-transform:uppercase;letter-spacing:.06em}
+#slots select{font:bold 13px system-ui;letter-spacing:normal;width:100%;padding:6px;background:#0a1422;border-color:var(--edge);color:white;margin-top:4px}
+#slots .casino-controls>small,#slots .bonus-buy{grid-column:1/-1;margin:0}
+#slots output{align-self:center}
+#slots .casino-controls>.fort-spin{border-radius:50%;width:84px;height:84px;justify-self:center;border:4px solid #ffebac;color:#422413;background:radial-gradient(circle at 35% 22%,#fff4c5,#ffc153 50%,#cf6a12 95%);box-shadow:0 0 0 3px #905320,0 5px 0 3px #4b2812,0 0 22px #ffad3540;display:grid;place-content:center;gap:2px;font:900 13px system-ui;letter-spacing:.09em;text-transform:uppercase;margin:5px 0 10px}
+#slots .fort-spin:before{content:"";width:34px;height:34px;justify-self:center;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath stroke='%23422413' stroke-width='4' fill='none' d='M5 19a15 15 0 0 1 28-6M35 21A15 15 0 0 1 7 27'/%3E%3Cpath fill='%23422413' d='M36 3v14H22zM4 37V23h14z'/%3E%3C/svg%3E")}
+#slots .fort-spin:active{transform:translateY(3px)}
+#slots .casino-controls[inert] .fort-spin{filter:saturate(.5)}
+#slots .bonus-buy{background:#1c3048;border:1px solid #3b506b;border-radius:9px;padding:11px}
+#slots .bonus-buy:last-child{background:linear-gradient(105deg,#463520,#291f19);border-color:#976638}
+#slots summary{cursor:pointer;color:#ffda83;font:750 13px system-ui}
+#slots .bonus-buy button,#slots .fort-console>button{width:100%;background:#f6c26a;color:#241707;font-weight:750}
+#slots>details{border-color:var(--edge);padding:10px 4px 2px}
+#slots>details small{line-height:1.6}
+.fort-award,.fort-ribbon{position:absolute;inset:0;display:grid;place-content:center;pointer-events:none;background:radial-gradient(ellipse,#151025fa,#0a1224cc 45%,transparent 83%);font:900 italic 6cqw/1.25 system-ui;color:#ffcf68;text-shadow:0 3px #78390d,0 0 15px #f5923890;animation:fort-enter .24s ease-out}
+.fort-award strong{font:900 8cqw/1.2 system-ui;color:#fff4d1}
+@keyframes fort-enter{from{opacity:0;transform:scale(.8)}}
+@media(max-width:760px){
+  #slots:not([hidden]){grid-template-columns:minmax(0,1fr);gap:8px}
+  #slots .arcade-stage{padding:6px}
+  #slots .fort-heading h2{font-size:17px}
+  #slots .fort-hud{letter-spacing:0;font-size:9px}
+  #slots .fort-hud b{font-size:10px}
+  #slots .casino-controls{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:6px}
+  #slots .casino-controls>.fort-spin{grid-column:3;grid-row:1/3;align-self:center;width:72px;height:72px}
+  #slots .casino-controls>output{grid-column:1/3}
+  #slots output b{display:inline;margin-left:6px;font-size:15px}
+  #slots .fort-console{padding:9px}
+  #slots .fort-readout{font-size:11px}
 }
+.fort-supply{position:absolute;inset:0;display:grid;grid-template-columns:repeat(5,1fr);background:radial-gradient(#16304ef5,#050d1afc);padding:3% 1%;gap:1%}
+.fort-crate{grid-row:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:1.5cqw;border:1px solid #455b73;background:repeating-linear-gradient(135deg,#202f40 0 6px,#1b2939 6px 12px);color:#718498;overflow:hidden}
+.fort-crate i{height:33%;opacity:.22;filter:grayscale(1)}
+.fort-supply .fort-crate b{position:static;font:900 3.5cqw system-ui}
+.fort-crate.open{background:radial-gradient(#995d1b,#391f0c);color:#ffec9f;border-color:#ffcd57;box-shadow:inset 0 0 3cqw #ffb73580;animation:fort-expand .38s ease-out}
+.fort-crate.open i{opacity:1;filter:drop-shadow(0 3px 4px #221400)}
+@keyframes fort-expand{from{transform:scaleY(.25)}70%{transform:scaleY(1.05)}}

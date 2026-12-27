@@ -2,6 +2,14 @@ const { scoreLine, paylines } = require("./arcadeRules");
 const WILD = 6, FLAG = 7;
 const stops = [18, 35, 52, 68, 83, 95, 97, 100];
 
+// Each added reel keeps its original expected contribution. A 5% rare
+// drop offsets the 45% lower drop with nine times the difference.
+const supplyReels = [[5, 3], [3, 2], [7, 5], [15, 12], [20, 14]];
+function supplyDrop(index, roll) {
+  const [base, spread] = supplyReels[index];
+  return base + (roll < 50 ? 0 : roll < 95 ? -spread : 9 * spread);
+}
+
 // A hit restores both respins until the sentry reaches level three.
 function sentryDefense(random) {
   let left = 2, level = 0;
@@ -15,7 +23,9 @@ function sentryDefense(random) {
     }
     shots.push({ hit, level, left: level === 3 ? 0 : left });
   }
-  return { shots, award: [5, 8, 15, 50][level] };
+  const size = level === 3 ? 5 : level + 1;
+  const prizes = Array.from({ length: size }, (_, i) => supplyDrop(i, random(100)));
+  return { shots, prizes, award: prizes.reduce((total, prize) => total + prize, 0) };
 }
 
 function spinSlots(random, lines = 27, tier = null) {
@@ -69,4 +79,4 @@ function spinSlots(random, lines = 27, tier = null) {
     (capture ? " · Capture " + capture + "×" : "");
   return { frames, lines, units, outcome };
 }
-module.exports = { spinSlots, stops };
+module.exports = { spinSlots, stops, supplyDrop };

@@ -10,7 +10,15 @@ const art = [
   `<path fill="#f7be42" d="M14 12Q25 4 37 11T58 9l-4 30q-9 7-20 0t-20 0z"/><path fill="#bf392c" d="M32 14l4 7 9 1-7 6 2 8-8-5-8 5 2-8-7-6 9-1z"/><path stroke="#ebebd7" stroke-width="5" d="M12 6v52"/>`,
 ];
 const icons = art.map(body => {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g stroke="#10181e" stroke-width="1.5" stroke-linejoin="round">${body}</g></svg>`;
+  const paints = [];
+  const shaded = body.replace(/fill="(#[a-f0-9]{6})"/gi, (_, color) => {
+    const id = "metal" + paints.length;
+    const rgb = [1,3,5].map(i => parseInt(color.slice(i,i+2),16));
+    const tint = f => "rgb(" + rgb.map(v => Math.min(255,Math.round(v*f))).join(",") + ")";
+    paints.push(`<linearGradient id="${id}" x2=".35" y2="1"><stop stop-color="${tint(1.45)}"/><stop offset=".34" stop-color="${color}"/><stop offset=".7" stop-color="${tint(.74)}"/><stop offset="1" stop-color="${color}"/></linearGradient>`);
+    return 'fill="url(#' + id + ')"';
+  });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs>${paints.join("")}</defs><g stroke="#10181e" stroke-width="1.5" stroke-linejoin="round">${shaded}</g></svg>`;
   return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
 });
 

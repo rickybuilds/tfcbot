@@ -108,7 +108,7 @@ test('multiple defenses stack even on the final free spin', () => {
   assert.equal(result.frames.length, 16);
   assert.equal(result.frames.at(-1).remaining, 0);
   assert.equal(result.frames.at(-1).defenses.length, 5);
-  assert.equal(result.units / result.lines, 15 * 5 * 5);
+  assert.equal(result.units / result.lines, 15 * 5 * 32);
 });
 
 test('every denomination pays precisely across all lines', t => {
@@ -160,7 +160,7 @@ test('theoretical returns include retriggers, wild boosts and defenses', () => {
 });
 
 const {scoreLine,bonusTiers}=require('../predictions/arcadeRules');
-const {stops}=require('../predictions/slots');
+const {stops,supplyDrop}=require('../predictions/slots');
 function theoreticalRtp() {
   // All lines have the same marginal distribution. Enumerate one line.
   const probs=stops.map((end,i)=>(end-(stops[i-1]||0))/100);
@@ -182,7 +182,9 @@ function theoreticalRtp() {
     counts=next;
   }
   const advance=1-0.7**2;
-  const defense=5+3*advance+7*advance**2+35*advance**3;
+  const means = [0,1,2,3,4].map(i =>
+    Array.from({length:100},(_,roll)=>supplyDrop(i,roll)).reduce((a,b)=>a+b,0)/100);
+  const defense=means[0]+means[1]*advance+means[2]*advance**2+(means[3]+means[4])*advance**3;
   let cap=8;
   const cache=new Map();
   function bonus(played,left,meter,boost){
@@ -237,5 +239,20 @@ test('each tier caps spy boosts and grants its extra spin at the configured thre
     const result=spinSlots(()=>{if(first){first=false;return tier.extraChance-1;}return 95;},1,tier);
     assert.equal(result.frames.length,tier.spins+1);
     assert.equal(result.frames[1].boost,tier.cap);
+  }
+});
+
+test('Sentry Defense unlocks 1, 2, 3 or 5 supply reels and pays their exact sum',()=>{
+  const {spinSlots}=require('../predictions/slots');
+  for (const [level,size] of [1,2,3,5].entries()) {
+    const rolls=[99,...Array(15).fill(0),...Array(level).fill(0)];
+    if(level<3)rolls.push(99,99);
+    rolls.push(...Array(size).fill(95));
+    const result=spinSlots(()=>rolls.shift()??0,1,bonusTiers[2]);
+    const frame=result.frames[0];
+    const round=frame.defenses[0];
+    assert.deepEqual(round.prizes,[32,21,52,123,146].slice(0,size));
+    assert.equal(round.award,[32,53,105,374][level]);
+    assert.equal(frame.units,35*16+round.award);
   }
 });
