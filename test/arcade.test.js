@@ -107,7 +107,7 @@ test('free spins retrigger, carry flags and resume after Sentry Defense', t => {
   assert.equal(result.frames[2].award, 50);
   assert.equal(result.frames[2].defenses[0].shots.length, 6);
   assert.equal(result.frames[3].boost, 3);
-  assert.equal(result.returned, Math.floor(10*(50+(3*5**4*2+4*5**4*3+5*5**4*15)*24/3375)));
+  assert.equal(result.returned, Math.floor(10*(51+(3*5**4*2+4*5**4*3+5*5**4*15)*24/3375)));
   assert.deepEqual(act(1, body), result);
   assert.equal(store.account('a').balance, 990 + result.returned);
 });
@@ -117,7 +117,7 @@ test('multiple defenses stack even on the final free spin', () => {
   assert.equal(result.frames.length, 16);
   assert.equal(result.frames.at(-1).remaining, 0);
   assert.equal(result.frames.at(-1).defenses.length, 7);
-  assert.equal(result.units / result.lines, 100 * 32);
+  assert.equal(result.units / result.lines, 100 * 32 + 10);
 });
 
 test('every denomination pays precisely across all lines', t => {
@@ -164,11 +164,11 @@ test('bought bonuses include defenses and cap at 15 spins', () => {
 
 test('theoretical returns include retriggers, wild boosts and defenses', () => {
   const {regular,buy}=theoreticalRtp();
-  assert.equal((regular*100).toFixed(2),'96.50');
+  assert.equal((regular*100).toFixed(2),'96.53');
   for(const rtp of buy) assert.ok(rtp>=0.96 && rtp<=0.97, String(rtp));
 });
 
-const {scoreLine,bonusTiers,wayPays,wayScale,spyChance,scoreWays}=require('../predictions/arcadeRules');
+const {scatterPays,scoreLine,bonusTiers,wayPays,wayScale,spyChance,scoreWays}=require('../predictions/arcadeRules');
 const {stops,freeStops,supplyDrop}=require('../predictions/slots');
 function theoreticalRtp() {
   // All lines have the same marginal distribution. Enumerate one line.
@@ -248,7 +248,7 @@ function theoreticalRtp() {
   let total=base;
   for(let flags=3;flags<=15;flags++){
     total+=choose(15,flags)*probs[7]**flags*(1-probs[7])**(15-flags)*
-      regularBonus(flags===3?5:flags===4?8:12);
+      (regularBonus(flags===3?5:flags===4?8:12)+scatterPays[Math.min(5,flags)]);
   }
   const buy=bonusTiers.map(tier=>{
     const {spins,extraChance,boost,cost}=tier;
@@ -399,5 +399,18 @@ test('each payout breakdown reconciles with its frame including fractional ways 
       assert.equal(points,f.points);
     }
     assert.equal(points,result.points);
+  }
+});
+test('scatter awards stack with line hits and pay once per spin, including stacked flags',()=>{
+  const {spinSlots}=require('../predictions/slots');
+  for(const [count,multiplier] of [[2,0],[3,1],[4,3],[5,10],[7,10]]){
+    const rolls=Array(15).fill(0);
+    for(const pos of [0,2,12,14,3,5,6].slice(0,count)) rolls[pos]=9999;
+    const result=spinSlots(()=>rolls.shift()??0,3,null,25);
+    const first=result.frames[0];
+    assert.equal(first.scatter,multiplier);
+    assert.ok(first.wins.some(win=>win.line===0));
+    assert.equal(first.points,first.wins.reduce((sum,w)=>sum+w.points,0)+multiplier*75);
+    assert.ok(result.frames.slice(1).every(f=>f.scatter===0));
   }
 });

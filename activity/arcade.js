@@ -3,7 +3,7 @@ import { equipment, fortSkyline } from "./equipment";
 import {
   names,
   symbols,
-  linePays, denominations, bonusTiers,
+  scatterPays, linePays, denominations, bonusTiers,
   paylines, wayScale, wayPays, spyChance,
   bins,
   hands,
@@ -17,9 +17,9 @@ function make(tag, text = "", className = "") {
   return node;
 }
 const rules = {
-  slots: "Purchased bonuses include half the purchase price in the final return, plus ways and defense prizes. Paid spins use lines. Each line pays its best run from the left. Spy is wild. Flags only count toward bonuses. Each win multiplies your bet per line. Theoretical RTP is 96.50% for regular spins and about 96.5% for each bonus tier. Arrows show each added line. " +
-    "About 1 in 50 regular spins triggers a bonus. 3 / 4 / 5+ flags anywhere start 5 / 8 / 12 free spins at 2×. Free spins play all 3,125 ways on 5 × 5. Triggered and Standard bonuses start with one wild reel, Super with two and Ultimate with three. Starting reels are random. Each later spin has a " + spyChance + "% chance to lock another random reel until all five are wild. Locked reels stay wild through retriggers. Each new reel adds 1× from the next spin. Two or more bonus flags add two spins (15 total max). " +
-    "Every three flags during free spins launch Sentry Defense. Each shot has a 30% hit chance. Hits level up the sentry and restore both attempts. Two consecutive misses or level 3 ends defense. Levels 0–3 open 1 / 2 / 3 / 5 supply reels. Add their prizes and multiply by the regular spin cost. Each reel independently rolls low (45%), standard (50%) or rare (5%). All five together can pay up to 374×. Spare flags carry until free spins end.",
+  slots: "Purchased bonuses include half the purchase price in the final return, plus ways and defense prizes. Paid spins use lines. Each line pays its best run from the left. Spy is wild. Flag scatters pay anywhere, even on the same reel. Spy cannot replace a scatter. Line prizes multiply your bet per line. Theoretical RTP is 96.53% for regular spins and about 96.5% for each bonus tier. Arrows show each added line. " +
+    "About 1 in 50 regular spins triggers a bonus. On a regular spin, 3 / 4 / 5+ scatters pay " + scatterPays.slice(3).join("× / ") + "× the total bet plus 5 / 8 / 12 free spins respectively. Free spins start at 2×. Free spins play all 3,125 ways on 5 × 5. Triggered and Standard bonuses start with one wild reel, Super with two and Ultimate with three. Starting reels are random. Each later spin has a " + spyChance + "% chance to lock another random reel until all five are wild. Locked reels stay wild through retriggers. Each new reel adds 1× from the next spin. Two or more free-spin scatters add two spins (15 total max). " +
+    "Every three scatters during free spins launch Sentry Defense. Each shot has a 30% hit chance. Hits level up the sentry and restore both attempts. Two consecutive misses or level 3 ends defense. Levels 0–3 open 1 / 2 / 3 / 5 supply reels. Add their prizes and multiply by the regular spin cost. Each reel independently rolls low (45%), standard (50%) or rare (5%). All five together can pay up to 374×. Spare scatters carry until free spins end.",
   plinko: "Eight even left/right bounces. Returns round down to whole points.",
   highlow:
     "Ace high. Each card comes from a fresh deck. Ties push. Collect after a win or keep going to 25×. Returns round down each step.",
@@ -114,7 +114,7 @@ async function showSlots(stage, result, animate, status, sound, fast) {
     footer.dataset.win = "false";
     const metrics = f.spin
       ? [["Spin", f.spin], ["Ways", "3,125"], ["Boost", f.boost + "×"], ["Flags", f.meter + " / 3"]]
-      : [["Mode", "CTF"], ["Wild", "Spy"], ["Bonus", "3 flags"]];
+      : [["Mode", "CTF"], ["Wild", "Spy"], ["Scatters", "0 / 3"]];
     header.replaceChildren(...metrics.map(([label, value]) => {
       const item = make("span", label);
       item.append(make("b", String(value)));
@@ -128,11 +128,17 @@ async function showSlots(stage, result, animate, status, sound, fast) {
 
     });
     if (spin) sound.play("spin");
-    await Promise.all(Array.from({ length: 5 }, (_, col) =>
-      rollColumn(grid, tiles.slice(col * rows, (col + 1) * rows), col, spin && sound, fast || f.spin > 0, wilds.includes(col), f.sticky?.includes(col))
-    ));
+    let landed = 0;
+    await Promise.all(Array.from({ length: 5 }, async (_, col) => {
+      const column = tiles.slice(col * rows, (col + 1) * rows);
+      await rollColumn(grid, column, col, spin && sound, fast || f.spin > 0, wilds.includes(col), f.sticky?.includes(col));
+      if (!f.spin && result) {
+        landed += column.filter(tile => tile.dataset.icon === "7").length;
+        header.lastElementChild.lastElementChild.textContent = landed >= 3 ? landed + " ✓" : landed + " / 3";
+      }
+    }));
     if (!result) {
-      footer.textContent = "Spy is wild   ·   3 flags start a capture run";
+      footer.textContent = "3+ flag scatters pay anywhere and start free spins";
       return;
     }
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -172,6 +178,23 @@ async function showSlots(stage, result, animate, status, sound, fast) {
         grid.classList.add("show-win");
         grid.append(badge);
         await new Promise(resolve => setTimeout(resolve, fast ? 450 : f.spin ? 700 : 950));
+        badge.remove();
+      }
+    }
+    if (f.scatter) {
+      const cells = f.grid.flatMap((id, pos) => id === 7 ? [pos] : []);
+      entries.push({ cells });
+      if (spin && !skip && stage.offsetWidth && !document.hidden) {
+        svg.replaceChildren();
+        grid.classList.add("show-win");
+        tiles.forEach((tile, pos) => tile.classList.toggle("hit", cells.includes(pos)));
+        const badge = make("div", "", "fort-line-win scatter-prize");
+        const amount = f.scatter * result.lines * result.perLine;
+        badge.append(make("span", cells.length + " scatters"), make("strong", "+" + amount.toLocaleString() + " pts"));
+        grid.append(badge);
+        footer.textContent = "Scatter · " + f.scatter + "× total bet · +" + f.extra + " free spins";
+        sound.play("win");
+        await new Promise(resolve => setTimeout(resolve, fast ? 600 : 1150));
         badge.remove();
       }
     }
@@ -226,7 +249,7 @@ async function showSlots(stage, result, animate, status, sound, fast) {
     const bank = f.points;
     const gain = bank - (frames[index - 1]?.points ?? result.startingReturn ?? 0);
     footer.dataset.win = String(gain > 0);
-    footer.textContent = [f.extra && "+" + f.extra + " free spins", f.award && "Defense +" + f.award + "×",
+    footer.textContent = [f.scatter && "Scatter +" + (f.scatter * result.lines * result.perLine).toLocaleString() + " pts", f.extra && "+" + f.extra + " free spins", f.award && "Defense +" + f.award + "×",
       f.spin ? ways.toLocaleString() + (ways === 1 ? " way" : " ways") : f.wins.length + (f.wins.length === 1 ? " hit" : " hits"), bank.toLocaleString() + " pts total"].filter(Boolean).join(" · ");
     if (spin && !skip && !document.hidden) {
       const base = result.perLine * result.lines;

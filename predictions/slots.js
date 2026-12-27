@@ -1,6 +1,6 @@
-const { scoreLine, paylines, scoreWays, wayScale, spyChance } = require("./arcadeRules");
+const { scoreLine, paylines, scoreWays, wayScale, spyChance, scatterPays } = require("./arcadeRules");
 const WILD = 6, FLAG = 7;
-const stops = [1800, 3500, 5200, 6800, 8300, 9402, 9602, 10000];
+const stops = [1800, 3500, 5200, 6800, 8300, 9425, 9602, 10000];
 
 const freeStops = [1800, 3500, 5200, 6800, 8300, 9820, 9820, 10000];
 
@@ -65,6 +65,8 @@ function spinSlots(random, lines = 27, tier = null, perLine = 1) {
       return strip.findIndex(end => roll < end);
     });
     const flags = grid.filter(s => s === FLAG).length;
+    const scatter = free ? 0 : scatterPays[Math.min(flags, 5)];
+    units += scatter * lines;
     const wins = free ? scoreWays(grid) : [];
     if (!free) {
       for (let i = 0; i < lines; i++) {
@@ -101,11 +103,12 @@ function spinSlots(random, lines = 27, tier = null, perLine = 1) {
       }
     }
     points = startingReturn + units * perLine + wayPoints();
-    frames.push({ spin, rows, sticky, wildReels: [...locked], points, grid, wins, boost, meter, remaining, extra, award, defenses, units });
+    frames.push({ spin, rows, scatter, sticky, wildReels: [...locked], points, grid, wins, boost, meter, remaining, extra, award, defenses, units });
     boost = free ? Math.min(tier?.cap ?? 7, boost + locked.size - sticky.length) : 2;
   } while (remaining);
   const outcome = (bought ? tier.name + " · " : "") + hits + " hits · " + (frames.length > 1 ? "3,125 ways" : lines + " lines") +
     (frames.length > 1 ? " · " + frames.at(-1).spin + " free spins" : "") +
+    (frames[0].scatter ? " · Scatter " + frames[0].scatter + "×" : "") +
     (capture ? " · Capture " + capture + "×" : "");
   return { frames, lines, units, startingReturn, points, outcome };
 }

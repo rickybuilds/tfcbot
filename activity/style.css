@@ -563,3 +563,9 @@ header small{text-transform:uppercase;letter-spacing:.12em;font:bold 10px/1.3 sy
 .fort-line-win strong{color:#fff5c9;font:900 4.4cqw system-ui;text-shadow:0 0 9px #ffad30;text-transform:none}
 @media(prefers-reduced-motion:no-preference){.fort-line-win{animation:fort-prize .29s ease-out}}
 @keyframes fort-prize{from{opacity:0;transform:translate(-50%,20%) scale(.72)}70%{transform:translate(-50%,0) scale(1.07)}}
+.vault-grid .solo-reel[data-icon="7"]{border-color:#ffcd52;background:radial-gradient(ellipse at 50% 35%,#ffda64,#ad560f 48%,#381208 85%);box-shadow:inset 0 0 1.3cqw #ffcc61}
+.vault-grid .solo-reel[data-icon="7"]>b{background:linear-gradient(#b12621,#65130e);border-block:1px solid #ffc556;color:#fff2a7;width:100%;text-align:center;font:italic 1000 2.65cqw/1.25 system-ui;letter-spacing:0}
+.fort-line-win.scatter-prize{top:50%;transform:translate(-50%,-50%);background:linear-gradient(#9f3418,#511406);animation:none}
+@media(prefers-reduced-motion:no-preference){
+  .vault-grid.show-win .hit[data-icon="7"] i{animation:fort-pop .5s ease-out 2}
+}

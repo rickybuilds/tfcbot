@@ -4,9 +4,10 @@ const names = {
   plinko: "Plinko",
   poker: "Jacks or Better",
 };
-const symbols = ["Shells", "Medkit", "Armor", "Conc", "RPG", "Sentry", "Spy", "Flag"];
+const symbols = ["Shells", "Medkit", "Armor", "Conc", "RPG", "Sentry", "Spy", "Scatter"];
 // Each row pays for three, four or five consecutive reels from the left.
 const denominations = [1, 5, 10, 25, 50, 100, 200, 500, 1000];
+const scatterPays = [0, 0, 0, 1, 3, 10];
 const wayScale = 3375;
 const bonusTiers = [
   { name: "Standard", wilds: 1, scale: 3700, cost: 50, spins: 8, extraChance: 14, boost: 2, cap: 7 },
@@ -108,4 +109,4 @@ function quote(round, direction) {
     ? Math.min(25 * round.stake, Math.floor((round.value * 12) / wins))
     : 0;
 }
-module.exports = { denominations, bonusTiers, paylines, scoreWays, wayScale, wayPays, spyChance, names, symbols, linePays, scoreLine, bins, hands, pokerHand, quote };
+module.exports = { scatterPays, denominations, bonusTiers, paylines, scoreWays, wayScale, wayPays, spyChance, names, symbols, linePays, scoreLine, bins, hands, pokerHand, quote };
