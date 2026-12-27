@@ -31,6 +31,19 @@ for(const change of ["teams","map","server"]){test(`ordinary closed settlement v
  const sql={teams:"UPDATE matches SET blue_ids='[]'",map:"UPDATE matches SET map_name='other'",server:"UPDATE matches SET server_name='west'"};db.exec(sql[change]);s.onMatchReported({matchId:"RECON1"});
  assert.equal(s.store.market(m.id).state,"review_required");assert.equal(s.store.market(m.id).settlement_version,0);assert.equal(s.store.account("spectator").balance,900);
 });}
+for(const legacy of [false,true])test(`restart closes ${legacy?"previously restart-frozen":"open"} betting and pays exactly once`,async t=>{
+ const {s,m,report,bet,time}=setup(t);bet();
+ if(legacy)s.store.markReview(m.id,"restart: connection/terms history requires owner review");
+ time(5000);await s.initialize();
+ assert.equal(s.store.market(m.id).state,"closed");
+ assert.throws(()=>bet(m,"late"),/closed/);
+ assert.equal(s.store.account("spectator").balance,900);
+ time(9000);await s.initialize();assert.equal(s.store.market(m.id).closes_at,5000);
+ report();s.reconcileCompletedMatches();s.reconcileCompletedMatches();
+ assert.equal(s.store.market(m.id).settlement_version,1);
+ assert.equal(s.store.account("spectator").balance,1400);
+ assert.equal(s.store.assertAccounting(),true);
+});
 test("restart preserves a verified future deadline and later completed-report settlement",async t=>{
  const {s,m,report,bet,ready,time}=setup(t);bet();ready();time(50000);await s.initialize();assert.equal(s.store.market(m.id).state,"countdown");assert.equal(s.store.market(m.id).closes_at,121000);
  time(121000);report();s.reconcileCompletedMatches();assert.equal(s.store.market(m.id).state,"settled");assert.equal(s.store.market(m.id).closes_at,121000);assert.equal(s.store.account("spectator").balance,1400);

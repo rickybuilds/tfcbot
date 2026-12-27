@@ -3,7 +3,8 @@ const {randomUUID,createHash}=require("node:crypto");
 const {PredictionStore,validSnapshot}=require("./store");
 const {PresenceTracker,rosterPresence,parseStatus,normalizeSteamId}=require("./presence");
 const {sameMap,officialTermsMismatch,acceptedMapChange,acceptedTeamChange}=require("./official");
-const recoverableReviews=new Set(["unexpected server map","server monitoring unavailable","restart: connection/terms history requires owner review","completed official report awaiting settlement"]);
+const restartReview="restart: connection/terms history requires owner review";
+const recoverableReviews=new Set(["unexpected server map","server monitoring unavailable",restartReview,"completed official report awaiting settlement"]);
 function termsKey(s) {
   return JSON.stringify([s.blueIds.slice().sort(),s.redIds.slice().sort(),(s.offenseIds||[]).slice().sort(),s.serverKey,s.mapName,s.team1Starts]);
 }
@@ -316,11 +317,15 @@ class PredictionsService {
   async initialize() {
     this.recoveryPending=true;
     this.tick();
-    const interrupted=[];
-    for(const m of this.store.markets())if(["open","countdown"].includes(m.state)&&m.closes_at==null){
-      this.store.markReview(m.id,"restart: connection/terms history requires owner review");this.db.prepare("UPDATE prediction_markets SET phase='unknown' WHERE id=?").run(m.id);
-      interrupted.push(m.id);
-    }
+    // We cannot reconstruct when all eight joined during downtime. End betting
+    // now, preserving stakes and any deadline that was already recorded.
+    const now=this.clock();
+    const interrupted=this.db.prepare(`UPDATE prediction_markets
+      SET state='closed', closes_at=?, closed_at=?, reason=NULL,
+          phase=CASE WHEN phase='live' THEN phase ELSE 'unknown' END
+      WHERE closes_at IS NULL AND settlement_version=0 AND observed_result IS NULL AND result IS NULL
+        AND (state IN ('open','countdown') OR (state='review_required' AND reason=?))
+      RETURNING id`).all(now,now,restartReview).map(row=>row.id);
     this.reconcileCompletedMatches();
     // Roster reads and deadline enforcement must survive failed accounting.
     if(!this.timer){let cycle=0;this.timer=setInterval(()=>{

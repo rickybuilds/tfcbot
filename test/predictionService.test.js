@@ -26,12 +26,12 @@ test("pregame rebalance refunds atomically; live changes never reopen",async t=>
  s.applyRosterChange({matchId:"MATCH1",nextSnapshot:snapshot,applyMatchWrites:()=>{}});
  assert.equal(s.store.latest("MATCH1").state,"void");assert.equal(s.store.assertAccounting(),true);
 });
-test("recovery enforces expired deadlines and freezes uncertain open history without new countdown",async t=>{
+test("recovery enforces expired deadlines and closes interrupted betting without a new countdown",async t=>{
  const {s,snapshot,time}=setup(t),m=s.onMatchFinalized(snapshot);await s.reconcileServer("east");
  time(130000);await s.initialize();assert.equal(s.store.market(m.id).state,"closed");
  const next={...snapshot,matchId:"MATCH2",serverKey:"west"};const n=s.onMatchFinalized(next);
- await s.initialize();assert.equal(s.store.market(n.id).state,"review_required");
- assert.equal(s.store.market(n.id).closes_at,null);
+ await s.initialize();assert.equal(s.store.market(n.id).state,"closed");
+ assert.equal(s.store.market(n.id).closes_at,130000);
 });
 test("changed official results freeze settlement before follow-up failures; duplicate result does not pay twice",t=>{
  const {s,db,snapshot,time}=setup(t),m=s.onMatchFinalized(snapshot);
