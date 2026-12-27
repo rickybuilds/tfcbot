@@ -1,6 +1,5 @@
+const { spinSlots } = require("./slots");
 const {
-  symbols,
-  triples,
   bins,
   hands,
   pokerHand,
@@ -24,7 +23,7 @@ function play(games, game, user, body, ctx) {
   const { action, version, hold } = body;
   return store.operation(
     ctx,
-    JSON.stringify([game, user, action, version, hold, body.stake]),
+    JSON.stringify([game, user, action, version, hold, body.stake, ...(game === "slots" && body.lines !== undefined ? [body.lines] : [])]),
     () => {
       const round = current(store, game, user);
       function save(state) {
@@ -39,27 +38,16 @@ function play(games, game, user, body, ctx) {
         if (game === "slots" || game === "plinko") {
           let result;
           if (game === "slots") {
-            const reels = Array.from({ length: 3 }, () =>
-              random(symbols.length),
-            );
-            const multiplier =
-              new Set(reels).size === 1
-                ? triples[reels[0]]
-                : reels.filter((r) => r === 0).length === 2
-                  ? 2
-                  : 0;
-            result = {
-              reels,
-              multiplier,
-              outcome: reels.map((r) => symbols[r]).join(" "),
-            };
+            result = spinSlots(random, body.lines);
           } else {
             const path = Array.from({ length: 8 }, () => random(2));
             const multiplier = bins[path.reduce((a, b) => a + b, 0)];
             result = { path, multiplier, outcome: multiplier + "×" };
           }
-          const returned = Math.floor(stake * result.multiplier);
-          games.play(user, stake, returned, ctx, game, result);
+          const returned = game === "slots"
+            ? Math.floor(stake * result.units / result.lines)
+            : Math.floor(stake * result.multiplier);
+          games.play(user, stake, returned, ctx, game, game === "slots" ? { lines: result.lines, outcome: result.outcome } : result);
           return { ...result, stake, returned };
         }
         store.change(user, -stake, ctx, {

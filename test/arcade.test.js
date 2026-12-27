@@ -63,3 +63,44 @@ test('poker recognizes ace-low straights, royals and qualifying pairs',()=>{
  assert.equal(pokerHand([9,22,1,2,3]),'Jacks or better');
  assert.equal(pokerHand([8,21,1,2,3]),'No win');
 });
+
+test('slots cover every path and reject invalid or conflicting line counts', t => {
+  const {paylines} = require('../predictions/arcadeRules');
+  assert.equal(new Set(paylines.map(String)).size, 27);
+  assert.ok(paylines.every(path => path.every((pos,i) => Math.floor(pos/3) === i)));
+  const {act} = table(t, 'slots');
+  const spin = lines => act(1, {action:'start', stake:10, lines});
+  for (const invalid of [0, 28, 1.5, null, '3']) assert.throws(() => spin(invalid), /lines/);
+  assert.equal(spin(1).returned, 50);
+  assert.throws(() => spin(2), /conflict/);
+});
+
+test('slots pay wilds on selected paths and round only after summing', t => {
+  const {act} = table(t, 'slots', [0,93,17, 0,93,34, 0,93,50]);
+  const result = act(1, {action:'start', stake:10, lines:3});
+  assert.deepEqual(result.frames[0].wins, [0,1]);
+  assert.equal(result.returned, Math.floor(850/3));
+});
+
+test('bonus keys carry over, retrigger and settle once with growing wild boost', t => {
+  const {act,store} = table(t, 'slots', [
+    95,95,95,0,0,0,0,0,0,
+    95,93,95,0,0,0,0,0,0,
+    95,0,0,0,0,0,0,0,0,99,
+  ]);
+  const body = {action:'start', stake:10, lines:1};
+  const result = act(1, body);
+  assert.equal(result.frames.length, 8);
+  assert.equal(result.frames[1].extra, 2);
+  assert.equal(result.frames[2].award, 50);
+  assert.equal(result.returned, 10 * (10 + 6 * 15 + 50));
+  assert.deepEqual(act(1, body), result);
+  assert.equal(store.account('a').balance, 990 + result.returned);
+});
+
+test('continuous retriggers stop at fifteen free spins', () => {
+  const result = require('../predictions/slots').spinSlots(() => 99);
+  assert.equal(result.frames.length, 16);
+  assert.equal(result.frames.at(-1).remaining, 0);
+  assert.equal(result.multiplier, 15 * 3 * 50);
+});

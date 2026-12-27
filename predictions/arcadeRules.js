@@ -1,11 +1,18 @@
 const names = {
-  slots: "Three-Reel Slots",
+  slots: "Vault 27 Slots",
   highlow: "High–Low",
   plinko: "Plinko",
   poker: "Jacks or Better",
 };
-const symbols = ["🍒", "🍋", "🍇", "🔔", "💎", "7️⃣"];
+const symbols = ["🍒", "🍋", "🍇", "🔔", "💎", "7️⃣", "⚡", "🔑"];
 const triples = [5, 10, 15, 25, 40, 80];
+// Column-major positions. Start with horizontals and diagonals.
+const paylines = [[1,4,7], [0,3,6], [2,5,8], [0,4,8], [2,4,6]];
+for (let a = 0; a < 3; a++)
+  for (let b = 3; b < 6; b++)
+    for (let c = 6; c < 9; c++)
+      if (!paylines.some(([x,y,z]) => x === a && y === b && z === c))
+        paylines.push([a,b,c]);
 const bins = [10, 3, 1.5, 0.75, 0.25, 0.75, 1.5, 3, 10];
 const hands = {
   "Royal flush": 800,
@@ -48,4 +55,4 @@ function quote(round, direction) {
     ? Math.min(25 * round.stake, Math.floor((round.value * 12) / wins))
     : 0;
 }
-module.exports = { names, symbols, triples, bins, hands, pokerHand, quote };
+module.exports = { paylines, names, symbols, triples, bins, hands, pokerHand, quote };
