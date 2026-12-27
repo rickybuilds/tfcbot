@@ -18,7 +18,7 @@ function make(tag, text = "", className = "") {
 }
 const rules = {
   slots: "Paid spins use lines. Each line pays its best run from the left. Spy is wild. Flags only count toward bonuses. Each win multiplies your bet per line. Theoretical RTP is 96.55% for regular spins and about 96.5% for each bonus tier. Arrows show each added line. " +
-    "3 / 4 / 5+ flags anywhere start 5 / 8 / 12 free spins at 2×. Free spins play all 3,125 ways on 5 × 5. One random reel starts wild. Each later spin has a " + spyChance + "% chance to lock another random reel until all five are wild. Locked reels stay wild through retriggers. Each new reel adds 1× from the next spin. Two or more bonus flags add two spins (15 total max). " +
+    "3 / 4 / 5+ flags anywhere start 5 / 8 / 12 free spins at 2×. Free spins play all 3,125 ways on 5 × 5. Triggered and Standard bonuses start with one wild reel, Super with two and Ultimate with three. Starting reels are random. Each later spin has a " + spyChance + "% chance to lock another random reel until all five are wild. Locked reels stay wild through retriggers. Each new reel adds 1× from the next spin. Two or more bonus flags add two spins (15 total max). " +
     "Every three flags during free spins launch Sentry Defense. Each shot has a 30% hit chance. Hits level up the sentry and restore both attempts. Two consecutive misses or level 3 ends defense. Levels 0–3 open 1 / 2 / 3 / 5 supply reels. Add their prizes and multiply by the regular spin cost. Each reel independently rolls low (45%), standard (50%) or rare (5%). All five together can pay up to 374×. Spare flags carry until free spins end.",
   plinko: "Eight even left/right bounces. Returns round down to whole points.",
   highlow:
@@ -356,12 +356,12 @@ export function setupArcade(api, refreshHistory = () => {}) {
       count.setAttribute("aria-label", "Autospin count");
       for (const n of [10, 25, 50]) count.add(new Option(n + " spins", n));
       for (const tier of bonusTiers)
-        tierSelect.add(new Option(tier.name + " · " + tier.cost + "×", tier.name));
+        tierSelect.add(new Option(tier.name + " · " + tier.cost + "× · " + tier.wilds + (tier.wilds === 1 ? " wild" : " wilds"), tier.name));
       function updatePrices() {
         const cost = spinCost();
         const tier = selectedTier();
         total.replaceChildren("Total bet", make("b", cost.toLocaleString() + " pts"));
-        description.textContent = tier.spins + " free spins starting at " + tier.boost +
+        description.textContent = tier.wilds + (tier.wilds === 1 ? " sticky wild reel · " : " sticky wild reels · ") + tier.spins + " free spins starting at " + tier.boost +
           "× (max " + tier.cap + "×). " + tier.extraChance + "% chance of one extra spin. " +
           (tier.defense ? "Guaranteed Sentry Defense on spin one. " : "") +
           "All 3,125 ways. Your total regular bet sets the prize scale.";
@@ -427,8 +427,8 @@ export function setupArcade(api, refreshHistory = () => {}) {
       waysTable.append(make("strong", "Gear"), ...[3,4,5].map(n => make("strong", n + " reels")));
       wayPays.forEach((row, i) => waysTable.append(make("b", symbols[i]), ...row.map(n => make("span", String(n)))));
       routes.append(make("summary", "Free spins · 3,125 ways"), make("p",
-        "Match 3–5 consecutive reels from the left in any rows. Multiply matching positions on each reel to count ways. Only the longest run per symbol pays. Wild-only runs that cannot extend pay once as Sentry. Each way pays the table value × total regular bet × boost ÷ " + wayScale.toLocaleString() +
-        ". Fractional points carry across spins and round up with probability equal to the fraction."), waysTable);
+        "Match 3–5 consecutive reels from the left in any rows. Multiply matching positions on each reel to count ways. Only the longest run per symbol pays. Wild-only runs that cannot extend pay once as Sentry. Each way pays the table value × total regular bet × boost ÷ the bonus divisor. Triggered spins use " + wayScale.toLocaleString() + ". " +
+        bonusTiers.map(t => t.name + " " + t.scale.toLocaleString()).join(" · ") + ". Fractional points carry across spins and round up with probability equal to the fraction."), waysTable);
       const drops = make("div", "", "fort-pays");
       for (const heading of ["Supply", "Low", "Standard", "Rare"]) drops.append(make("strong", heading));
       [[2,5,32],[1,3,21],[2,7,52],[3,15,123],[6,20,146]].forEach((row,i) => {

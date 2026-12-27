@@ -207,25 +207,26 @@ function theoreticalRtp() {
     if(prefix>=3)pay+=5**prefix*wayPays[5][prefix-3]*(prefix===5?1:flag**5);
     average[count]+=pay/wayScale/choose(5,count);
   }
-  const transitions=Array.from({length:6},(_,locked)=>{
+  function transitionsFor(locked,initial=0){
     const paths=[];
-    const chance=locked===0?1:locked===5?0:spyChance/100;
+    const chance=initial?1:locked===5?0:spyChance/100;
     for(const added of [0,1]){
       const prob=added?chance:1-chance;
       if(!prob)continue;
-      const count=locked+added, n=25-5*count;
+      const count=initial||locked+added, n=25-5*count;
       for(let flags=0;flags<=n;flags++){
         const p=prob*choose(n,flags)*flag**flags*(1-flag)**(n-flags);
         paths.push({count,pay:average[count],flags,p});
       }
     }
     return paths;
-  });
+  }
   const advance=1-0.7**2;
   const means = [0,1,2,3,4].map(i =>
     Array.from({length:100},(_,roll)=>supplyDrop(i,roll)).reduce((a,b)=>a+b,0)/100);
   const defense=means[0]+means[1]*advance+means[2]*advance**2+(means[3]+means[4])*advance**3;
-  function bonusValue(start,cap){
+  function bonusValue(start,cap,initial=1,scale=wayScale){
+    const transitions=Array.from({length:6},(_,n)=>transitionsFor(n,n===0?initial:0));
     const cache=new Map();
     function bonus(played,left,meter,locked){
       if(!left)return 0;
@@ -235,7 +236,7 @@ function theoreticalRtp() {
       let value=0;
       for(const {count,pay,flags,p} of transitions[locked]){
         const next=Math.min(14-played,left-1+(flags>=2?2:0));
-        value+=p*(pay*boost+Math.floor((meter+flags)/3)*defense+
+        value+=p*(pay*boost*wayScale/scale+Math.floor((meter+flags)/3)*defense+
           bonus(played+1,next,(meter+flags)%3,count));
       }
       cache.set(id,value);
@@ -251,7 +252,7 @@ function theoreticalRtp() {
   }
   const buy=bonusTiers.map(tier=>{
     const {spins,extraChance,boost,cost}=tier;
-    const bonus=bonusValue(boost,tier.cap);
+    const bonus=bonusValue(boost,tier.cap,tier.wilds,tier.scale);
     const mean=(1-extraChance/100)*bonus(spins)+extraChance/100*bonus(spins+1);
     return (mean+(tier.defense?defense:0))/cost;
   });
@@ -267,6 +268,15 @@ test('tier costs scale with the selected lines and denomination, including maxim
     const result=act(1,body);
     assert.equal(result.frames.length,tier.spins);
     assert.equal(result.frames[0].boost,tier.boost);
+    const wilds = result.frames[0].wildReels;
+    assert.equal(new Set(wilds).size, i+1);
+    assert.equal(result.frames[1].boost,tier.boost+i+1);
+    for (const frame of result.frames) {
+      for (const col of wilds) {
+        assert.ok(frame.wildReels.includes(col));
+        assert.deepEqual(frame.grid.slice(col*5,col*5+5),[6,6,6,6,6]);
+      }
+    }
     assert.equal(result.frames[0].defenses.length,i===2?1:0);
     assert.equal(result.returned,result.frames.at(-1).points);
     assert.equal(store.account('a').balance,result.returned);
@@ -287,7 +297,7 @@ test('each tier caps spy boosts and grants its extra spin at the configured thre
 test('Sentry Defense unlocks 1, 2, 3 or 5 supply reels and pays their exact sum',()=>{
   const {spinSlots}=require('../predictions/slots');
   for (const [level,size] of [1,2,3,5].entries()) {
-    const rolls=[99,0,...Array(20).fill(0),...Array(level).fill(0)];
+    const rolls=[99,0,0,0,...Array(10).fill(0),...Array(level).fill(0)];
     if(level<3)rolls.push(99,99);
     rolls.push(...Array(size).fill(95));
     const result=spinSlots(()=>rolls.shift()??0,1,bonusTiers[2]);
@@ -295,7 +305,7 @@ test('Sentry Defense unlocks 1, 2, 3 or 5 supply reels and pays their exact sum'
     const round=frame.defenses[0];
     assert.deepEqual(round.prizes,[32,21,52,123,146].slice(0,size));
     assert.equal(round.award,[32,53,105,374][level]);
-    assert.equal(frame.points,Math.floor(3125*24*bonusTiers[2].boost/1350)+round.award);
+    assert.equal(frame.points,Math.floor(3125*24*bonusTiers[2].boost/bonusTiers[2].scale)+round.award);
   }
 });
 

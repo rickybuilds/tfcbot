@@ -34,6 +34,7 @@ function spinSlots(random, lines = 27, tier = null, perLine = 1) {
   if (!Number.isInteger(lines) || lines < 1 || lines > paylines.length)
     throw Error("Choose 1 to 27 lines.");
   const bought = Boolean(tier);
+  const scale = tier?.scale ?? wayScale;
   const frames = [];
   let wayUnits = 0, rounding = null, points = 0;
   const locked = new Set();
@@ -50,7 +51,9 @@ function spinSlots(random, lines = 27, tier = null, perLine = 1) {
     const rows = free ? 5 : 3;
     const strip = free ? freeStops : stops;
     const sticky = [...locked];
-    if (free && locked.size < 5 && (!locked.size || random(100) < spyChance)) {
+    const add = !free ? 0 : spin === 1 ? (tier?.wilds ?? 1)
+      : Number(locked.size < 5 && random(100) < spyChance);
+    for (let i = 0; i < add; i++) {
       const available = [0,1,2,3,4].filter(col => !locked.has(col));
       locked.add(available[random(available.length)]);
     }
@@ -91,8 +94,8 @@ function spinSlots(random, lines = 27, tier = null, perLine = 1) {
     } else if (flags >= 3) extra = flags === 3 ? 5 : flags === 4 ? 8 : 12;
     remaining += extra;
     // One shared random offset rounds cumulative fractional points without bias.
-    if (free && rounding === null) rounding = random(wayScale);
-    points = units * perLine + Math.floor((wayUnits * lines * perLine + (rounding ?? 0)) / wayScale);
+    if (free && rounding === null) rounding = random(scale);
+    points = units * perLine + Math.floor((wayUnits * lines * perLine + (rounding ?? 0)) / scale);
     frames.push({ spin, rows, sticky, wildReels: [...locked], points, grid, wins, boost, meter, remaining, extra, award, defenses, units });
     boost = free ? Math.min(tier?.cap ?? 7, boost + locked.size - sticky.length) : 2;
   } while (remaining);
