@@ -355,7 +355,7 @@ const sideGames=setupSideGames(api,value=>{el('balance').textContent=value.toLoc
 import {setupRocket} from './rocket';
 const rocket=setupRocket(api);
 import {setupArcade} from './arcade';
-const arcade=setupArcade(api);
+const arcade=setupArcade(api, refreshHistory);
 const gameButtons=[...el('casino-games').querySelectorAll('button')];
 const standings=setupStandings(api,gameButtons);
 decorateCasino(gameButtons);
@@ -387,6 +387,7 @@ let historyRequest = 0;
 async function refreshHistory() {
   const panel = el('casino-history');
   if (panel.hidden || !panel.open) return;
+  if (activeGame === 'slots' && el('slots').querySelector('.arcade-stage').inert) return;
   const game = activeGame, request = ++historyRequest;
   const status = el('casino-history-status');
   try {

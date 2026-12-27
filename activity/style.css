@@ -545,10 +545,13 @@ header small{text-transform:uppercase;letter-spacing:.12em;font:bold 10px/1.3 sy
 @keyframes fort-expand{from{transform:scaleY(.25)}70%{transform:scaleY(1.05)}}
 
 .vault-grid.expanded{aspect-ratio:1}
-.vault-grid .held-spy{border:2px solid #e4acff;box-shadow:inset 0 0 3cqw #b546ff99;color:#fceaff}
-.vault-grid .spy-anchor{position:absolute;left:2%;height:calc(100% / var(--rows) - .8cqw);z-index:1}
 @media(prefers-reduced-motion:no-preference){
   .vault-grid.expanded{animation:fort-grow .42s ease-out}
-  .vault-grid .held-spy:not([data-held]) i{animation:fort-pop .6s ease-out}
 }
 @keyframes fort-grow{from{aspect-ratio:5/3}to{aspect-ratio:1}}
+
+.spy-tower{position:absolute;inset:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2cqw;background:radial-gradient(ellipse,#b774ff,#56288a 45%,#1c123b 85%);border:2px solid #e3baff;border-radius:1.5cqw;box-shadow:inset 0 0 3cqw #a14dff;color:#fff2bf;text-shadow:0 2px 4px #240737}
+.spy-tower b{font:italic 1000 4.5cqw system-ui}
+.spy-tower span{font:900 2.5cqw system-ui;letter-spacing:.06em}
+.spy-tower i{width:100%;height:24%;filter:drop-shadow(0 0 1cqw #fff9)}
+@media(prefers-reduced-motion:no-preference){.spy-tower.deploy{animation:fort-expand .36s ease-out}}

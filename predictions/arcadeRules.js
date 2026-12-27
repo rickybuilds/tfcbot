@@ -8,9 +8,9 @@ const symbols = ["Shells", "Medkit", "Armor", "Conc", "RPG", "Sentry", "Spy", "F
 // Each row pays for three, four or five consecutive reels from the left.
 const denominations = [1, 5, 10, 25, 50, 100, 200, 500, 1000];
 const bonusTiers = [
-  { name: "Standard", cost: 50, spins: 9, extraChance: 16, boost: 2, cap: 8 },
-  { name: "Super", cost: 100, spins: 11, extraChance: 60, boost: 4, cap: 12 },
-  { name: "Ultimate", cost: 250, spins: 13, extraChance: 33, boost: 11, cap: 22, defense: true },
+  { name: "Standard", cost: 50, spins: 8, extraChance: 14, boost: 2, cap: 7 },
+  { name: "Super", cost: 100, spins: 9, extraChance: 52, boost: 4, cap: 9 },
+  { name: "Ultimate", cost: 250, spins: 11, extraChance: 41, boost: 8, cap: 13, defense: true },
 ];
 const linePays = [
   [4, 13, 35], [6, 20, 65], [11, 32, 105],
@@ -24,13 +24,33 @@ const paylines = [
   "02220", "20002", "01222", "21000", "00012", "22210",
 ].map(path => Array.from(path, (row, col) => 3 * col + Number(row)));
 
-// Free spins use the same line count but span all five rows.
-const freePaylines = [
-  "22222", "00000", "44444", "01234", "43210", "11111", "33333",
-  "02420", "42024", "00134", "44310", "20002", "24442", "02220",
-  "42224", "22022", "22422", "04040", "40404", "00400", "44044",
-  "04440", "40004", "12321", "32123", "21012", "23432",
-].map(path => Array.from(path, (row, col) => 5 * col + Number(row)));
+// Free-spin prizes are fractions of the full regular spin stake per winning way.
+const wayScale = 1350;
+const wayPays = [[5,12,24],[6,14,28],[7,16,32],[8,18,36],[10,22,44],[12,26,52]];
+const spyChance = 5;
+
+function scoreWays(grid) {
+  const wins = [];
+  let prefix = 0;
+  while (prefix < 5 && grid[prefix * 5] === 6) prefix++;
+  for (const [symbol, pays] of wayPays.entries()) {
+    let count = 0, ways = 1;
+    for (let col = 0; col < 5; col++) {
+      let matches = 0;
+      for (let i = col * 5; i < col * 5 + 5; i++)
+        if (grid[i] === symbol || grid[i] === 6) matches++;
+      if (!matches) break;
+      count++;
+      ways *= matches;
+    }
+    if (count >= 3 && count > prefix)
+      wins.push({symbol, count, ways, pay: pays[count - 3]});
+  }
+  // An all-wild run that cannot extend pays once as Sentry.
+  if (!wins.length && prefix >= 3)
+    wins.push({symbol: 5, count: prefix, ways: 5 ** prefix, pay: wayPays[5][prefix - 3]});
+  return wins;
+}
 
 function scoreLine(grid, line) {
   let best = null;
@@ -87,4 +107,4 @@ function quote(round, direction) {
     ? Math.min(25 * round.stake, Math.floor((round.value * 12) / wins))
     : 0;
 }
-module.exports = { denominations, bonusTiers, paylines, freePaylines, names, symbols, linePays, scoreLine, bins, hands, pokerHand, quote };
+module.exports = { denominations, bonusTiers, paylines, scoreWays, wayScale, wayPays, spyChance, names, symbols, linePays, scoreLine, bins, hands, pokerHand, quote };

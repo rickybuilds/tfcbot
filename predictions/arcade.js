@@ -22,6 +22,12 @@ function draw(random, excluded, count) {
 function play(games, game, user, body, ctx) {
   const { store, randomInt: random } = games;
   const { action, version, hold } = body;
+  // A reveal only releases this player's matching animation. Never settle twice.
+  if (game === "slots" && action === "reveal") {
+    store.db.prepare("DELETE FROM prediction_meta WHERE key=? AND value=?")
+      .run("slots:playing:" + user, ctx.operationKey);
+    return { revealed: true };
+  }
   return store.operation(
     ctx,
     JSON.stringify([game, user, action, version, hold, body.stake, ...(game === "slots" ? [body.lines, body.perLine, body.tier] : [])]),
@@ -45,8 +51,10 @@ function play(games, game, user, body, ctx) {
               stake !== lines * perLine * (tier?.cost ?? 1))
             throw Error("Check the bet per line and total stake.");
           games.checkPause();
-          const result = spinSlots(random, lines, tier);
-          const returned = result.units * perLine;
+          const result = spinSlots(random, lines, tier, perLine);
+          const returned = result.points;
+          if (result.frames.length > 1)
+            store.setMetadata("slots:playing:" + user, ctx.operationKey);
           games.play(user, stake, returned, ctx, game, {
             lines, perLine, bought, tier: tier?.name, outcome: result.outcome,
           });

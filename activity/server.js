@@ -253,6 +253,7 @@ function start(games, onBlackjackChange = () => {}) {
         if (solo) {
           const user = session.table.userId;
           const result = arcade.play(games,solo,user,body,context);
+          if (solo === "slots" && body.action === "reveal") return json(200,result);
           return json(200,{result,round:arcade.current(games.store,solo,user),balance:games.store.account(user).balance});
         }
         const {pick,stake,bets,picks}=body;

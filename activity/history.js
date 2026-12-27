@@ -12,7 +12,7 @@ function instantOutcome(game, result) {
   return result.outcome === 'tie' ? 'Tie' : capitalize(result.outcome) + ' wins';
 }
 
-function recentGames(store, game) {
+function recentGames(store, game, now = Date.now()) {
   if (!supported.has(game)) throw Error('Choose a casino game.');
   const name = id => store.metadata('casino:player-name:' + id, 'Unknown player');
   const player = (id, net) => ({name:name(id), net});
@@ -34,8 +34,13 @@ function recentGames(store, game) {
       FROM prediction_transactions stake
       JOIN prediction_transactions receipt ON receipt.operation_key=stake.operation_key AND receipt.entry_key='result'
       WHERE stake.kind='game_stake' AND json_extract(stake.metadata,'$.game')=?
+      AND NOT EXISTS (
+        SELECT 1 FROM prediction_meta m
+        WHERE m.key='slots:playing:' || stake.account_id AND m.value=stake.operation_key
+          AND stake.created_at > ?
+      )
       ORDER BY stake.created_at DESC, stake.id DESC LIMIT 20
-    `).all(game).map(row => {
+    `).all(game, now - 10 * 60 * 1000).map(row => {
       const {result} = JSON.parse(row.metadata);
       return {outcome:instantOutcome(game,result), players:[player(row.account_id,result.returned-result.stake)]};
     });
