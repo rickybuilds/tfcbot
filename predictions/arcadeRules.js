@@ -1,18 +1,36 @@
 const names = {
-  slots: "Vault 27 Slots",
+  slots: "2Fort Slots",
   highlow: "High–Low",
   plinko: "Plinko",
   poker: "Jacks or Better",
 };
-const symbols = ["🍒", "🍋", "🍇", "🔔", "💎", "7️⃣", "⚡", "🔑"];
-const triples = [5, 10, 15, 25, 40, 80];
-// Column-major positions. Start with horizontals and diagonals.
-const paylines = [[1,4,7], [0,3,6], [2,5,8], [0,4,8], [2,4,6]];
-for (let a = 0; a < 3; a++)
-  for (let b = 3; b < 6; b++)
-    for (let c = 6; c < 9; c++)
-      if (!paylines.some(([x,y,z]) => x === a && y === b && z === c))
-        paylines.push([a,b,c]);
+const symbols = ["Shells", "Medkit", "Armor", "Conc", "RPG", "Sentry", "Spy", "Flag"];
+// Each row pays for three, four or five consecutive reels from the left.
+const linePays = [
+  [4, 12, 35], [6, 18, 60], [10, 30, 100],
+  [15, 45, 175], [23, 75, 300], [40, 130, 550],
+];
+// Row numbers converted to column-major cell positions.
+const paylines = [
+  "11111", "00000", "22222", "01210", "21012", "10101", "12121",
+  "01010", "21212", "00122", "22100", "10001", "12221", "01110",
+  "21112", "11011", "11211", "02020", "20202", "00200", "22022",
+  "02220", "20002", "01222", "21000", "00012", "22210",
+].map(path => Array.from(path, (row, col) => 3 * col + Number(row)));
+
+function scoreLine(grid, line) {
+  let best = null;
+  for (let symbol = 0; symbol < linePays.length; symbol++) {
+    let count = 0;
+    for (const pos of line) {
+      if (grid[pos] !== 6 && grid[pos] !== symbol) break;
+      count++;
+    }
+    const pay = linePays[symbol][count - 3];
+    if (pay && (!best || pay > best.pay)) best = { symbol, count, pay };
+  }
+  return best;
+}
 const bins = [10, 3, 1.5, 0.75, 0.25, 0.75, 1.5, 3, 10];
 const hands = {
   "Royal flush": 800,
@@ -55,4 +73,4 @@ function quote(round, direction) {
     ? Math.min(25 * round.stake, Math.floor((round.value * 12) / wins))
     : 0;
 }
-module.exports = { paylines, names, symbols, triples, bins, hands, pokerHand, quote };
+module.exports = { paylines, names, symbols, linePays, scoreLine, bins, hands, pokerHand, quote };

@@ -1,48 +1,65 @@
-const { triples, paylines } = require("./arcadeRules");
-const WILD = 6, KEY = 7;
-const stops = [17, 34, 50, 65, 80, 93, 95, 100];
+const { scoreLine, paylines } = require("./arcadeRules");
+const WILD = 6, FLAG = 7;
+const stops = [18, 35, 52, 68, 83, 95, 97, 100];
+
+// A hit restores both respins until the sentry reaches level three.
+function sentryDefense(random) {
+  let left = 2, level = 0;
+  const shots = [];
+  while (left && level < 3) {
+    left--;
+    const hit = random(100) < 30;
+    if (hit) {
+      level++;
+      left = 2;
+    }
+    shots.push({ hit, level, left: level === 3 ? 0 : left });
+  }
+  return { shots, award: [5, 8, 15, 50][level] };
+}
 
 function spinSlots(random, lines = 27) {
   if (!Number.isInteger(lines) || lines < 1 || lines > paylines.length)
     throw Error("Choose 1 to 27 lines.");
   const frames = [];
-  let remaining = 0, boost = 1, meter = 0, units = 0, vault = 0, hits = 0;
+  let remaining = 0, boost = 1, meter = 0, units = 0, capture = 0, hits = 0;
   do {
     const free = frames.length > 0;
     if (free) remaining--;
-    const grid = Array.from({ length: 9 }, () => {
+    const grid = Array.from({ length: 15 }, () => {
       const roll = random(100);
       return stops.findIndex(end => roll < end);
     });
-    const keys = grid.filter(s => s === KEY).length;
+    const flags = grid.filter(s => s === FLAG).length;
     const wins = [];
     for (let i = 0; i < lines; i++) {
-      const cells = paylines[i].map(pos => grid[pos]);
-      const symbol = cells.find(s => s !== WILD) ?? 5;
-      if (symbol === KEY || !cells.every(s => s === symbol || s === WILD)) continue;
-      wins.push(i);
-      units += triples[symbol] * boost;
+      const win = scoreLine(grid, paylines[i]);
+      if (!win) continue;
+      wins.push({ line: i, ...win });
+      units += win.pay * boost;
     }
     hits += wins.length;
+    const defenses = [];
     let award = 0, extra = 0;
     if (free) {
-      meter += keys;
+      meter += flags;
       while (meter >= 3) {
         meter -= 3;
-        const roll = random(100);
-        award += roll < 80 ? 5 : roll < 98 ? 15 : 50;
+        const defense = sentryDefense(random);
+        defenses.push(defense);
+        award += defense.award;
       }
-      vault += award;
+      capture += award;
       units += award * lines;
-      if (keys >= 2) extra = Math.min(2, 15 - frames.length - remaining);
-    } else if (keys >= 3) extra = keys === 3 ? 5 : keys === 4 ? 8 : 12;
+      if (flags >= 2) extra = Math.min(2, 15 - frames.length - remaining);
+    } else if (flags >= 3) extra = flags === 3 ? 5 : flags === 4 ? 8 : 12;
     remaining += extra;
-    frames.push({ grid, wins, boost, meter, remaining, extra, award, units });
+    frames.push({ grid, wins, boost, meter, remaining, extra, award, defenses, units });
     boost = free ? Math.min(8, boost + grid.filter(s => s === WILD).length) : 2;
   } while (remaining);
   const outcome = hits + " hits · " + lines + " lines" +
     (frames.length > 1 ? " · " + (frames.length - 1) + " free spins" : "") +
-    (vault ? " · Vault " + vault + "×" : "");
+    (capture ? " · Capture " + capture + "×" : "");
   return { frames, lines, units, multiplier: units / lines, outcome };
 }
 module.exports = { spinSlots };
