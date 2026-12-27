@@ -179,6 +179,7 @@ docs/elo-monthly-bonus-audit-2026-10-20.md
 !/test/craps.test.js
 !/test/oneVOneRecords.test.js
 !/test/hampalyzerUpload.test.js
+!/test/hltvReviewPrivacy.test.js
 
 # Local agent instructions
 /AGENTS.md

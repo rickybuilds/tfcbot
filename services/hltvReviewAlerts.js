@@ -48,10 +48,19 @@ function privateChannel(channel, allowed, botId) {
   return entries.every(x => !x.allow.has(P.ViewChannel) ||
     (x.type === 1 && (allowed.has(x.id) || x.id === botId)));
 }
+function validateReviewChannel(channel, env, allowed, botId) {
+  if (!channel?.guildId || !channel.isTextBased() || channel.isThread()) {
+    throw new Error("HLTV review requires a server text channel outside threads");
+  }
+  if (env.HLTV_REVIEW_PRIVACY_CHECK !== "false" && !privateChannel(channel, allowed, botId)) {
+    throw new Error("Alert channel privacy check failed");
+  }
+}
 function startHltvReviewAlerts(client, env = process.env) {
   if (env.HLTV_REGISTRY_ENABLED !== "true" || env.HLTV_ALERTS_ENABLED !== "true") return;
   const allowed = new Set((env.HLTV_REVIEW_ALLOWED_USER_IDS || "").split(",").map(x => x.trim()).filter(Boolean));
-  if (!env.HLTV_REGISTRY_DB || !/^\d{17,20}$/.test(env.HLTV_REVIEW_ALERT_CHANNEL_ID || "") || !allowed.size) {
+  if (!env.HLTV_REGISTRY_DB || !/^\d{17,20}$/.test(env.HLTV_REVIEW_ALERT_CHANNEL_ID || "") ||
+      (env.HLTV_REVIEW_PRIVACY_CHECK !== "false" && !allowed.size)) {
     console.error("[HLTV alerts] missing dedicated channel, registry DB or user allowlist"); return;
   }
   let running = false;
@@ -61,7 +70,7 @@ function startHltvReviewAlerts(client, env = process.env) {
     let db;
     try {
       const reviewChannel = await client.channels.fetch(env.HLTV_REVIEW_ALERT_CHANNEL_ID, { force: true });
-      if (!privateChannel(reviewChannel, allowed, client.user.id) || !reviewChannel.isTextBased() || reviewChannel.isThread()) throw new Error("Alert channel privacy check failed");
+      validateReviewChannel(reviewChannel, env, allowed, client.user.id);
       db = require("better-sqlite3")(env.HLTV_REGISTRY_DB, { fileMustExist: true, timeout: 5000 });
       db.exec("CREATE TABLE IF NOT EXISTS hltv_alert_suppressions(alert_id TEXT PRIMARY KEY REFERENCES hltv_alerts(id),reason TEXT NOT NULL,created_at INTEGER NOT NULL)");
       db.exec("CREATE TABLE IF NOT EXISTS hltv_analysis_notifications(alert_id TEXT PRIMARY KEY REFERENCES hltv_alerts(id),run_id TEXT NOT NULL UNIQUE REFERENCES hltv_upstream_runs(id),outcome TEXT NOT NULL,data_json TEXT NOT NULL,created_at INTEGER NOT NULL)");
@@ -126,4 +135,4 @@ function startHltvReviewAlerts(client, env = process.env) {
   const timer = setInterval(() => void drain(), 30000); timer.unref();
   return () => clearInterval(timer);
 }
-module.exports = { privateChannel, startHltvReviewAlerts,formatGapFinding,formatAimFinding,suppressLegacyGapAlert,addAimFindingFields,formatHltvAnalysisNotification };
+module.exports = { privateChannel, validateReviewChannel, startHltvReviewAlerts,formatGapFinding,formatAimFinding,suppressLegacyGapAlert,addAimFindingFields,formatHltvAnalysisNotification };
