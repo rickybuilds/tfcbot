@@ -91,6 +91,37 @@ async function celebrate(grid, title, amount, fast) {
   badge.remove();
 }
 
+async function startBonus(result, sound) {
+  const first = result.frames[0];
+  // Count only the initial award, without revealing later retriggers.
+  const spins = result.bought ? first.remaining + 1 - first.extra : first.extra;
+  const dialog = make("dialog", "", "fort-unlock");
+  const title = make("h2", "Free spins");
+  title.id = "fort-bonus-title";
+  dialog.setAttribute("aria-labelledby", title.id);
+  const start = make("button", "Start bonus");
+  const skyline = make("div", "", "fort-banner");
+  skyline.style.backgroundImage = fortSkyline();
+  skyline.append(make("strong", "2FORT"));
+  dialog.append(skyline, make("p", result.bought ? result.tier + " bonus" : "Capture bonus unlocked"),
+    make("b", String(spins)), title, make("div", "5 × 5 reels · 3,125 ways"), start);
+  document.body.append(dialog);
+  dialog.oncancel = event => event.preventDefault();
+  try {
+    await new Promise(resolve => {
+      start.onclick = () => {
+        sound.unlock();
+        resolve();
+      };
+      dialog.showModal();
+      sound.play("bonus");
+    });
+  } finally {
+    dialog.close();
+    dialog.remove();
+  }
+}
+
 async function showSlots(stage, result, animate, status, sound, fast) {
   const frames = result?.frames || [{ grid: [1,0,3,4,6,2,5,7,1,3,4,0,2,5,7], wins: [] }];
   const header = make("div", "", "fort-hud");
@@ -156,7 +187,7 @@ async function showSlots(stage, result, animate, status, sound, fast) {
     });
     grid.append(svg);
     if (spin && !skip) {
-      if (f.extra) sound.play("bonus");
+      if (f.extra && f.spin) sound.play("bonus");
       else if (entries.length) sound.play("win");
       for (const entry of entries) {
         if (skip || !stage.offsetWidth || document.hidden) break;
@@ -253,8 +284,8 @@ async function showSlots(stage, result, animate, status, sound, fast) {
       f.spin ? ways.toLocaleString() + (ways === 1 ? " way" : " ways") : f.wins.length + (f.wins.length === 1 ? " hit" : " hits"), bank.toLocaleString() + " pts total"].filter(Boolean).join(" · ");
     if (spin && !skip && !document.hidden) {
       const base = result.perLine * result.lines;
-      if (f.extra || result.bought && !index) {
-        const text = f.extra ? "+" + f.extra + " FREE SPINS" : (result.tier || "Capture") + " BONUS";
+      if (f.extra && f.spin) {
+        const text = "+" + f.extra + " FREE SPINS";
         const ribbon = make("div", text.toUpperCase(), "fort-ribbon");
         grid.append(ribbon);
         await new Promise(resolve => setTimeout(resolve, fast ? 450 : 950));
@@ -269,12 +300,19 @@ async function showSlots(stage, result, animate, status, sound, fast) {
     }
     if (spin) status.textContent = f.remaining ? f.remaining + " free spins remaining" : "Settling…";
   }
+  const bonus = animate && frames.length > 1;
+  const firstFrame = bonus && !result.bought ? 1 : 0;
+  if (bonus) {
+    if (firstFrame) await show(0, motion);
+    status.textContent = "Bonus ready";
+    if (!stage.closest("[hidden]")) await startBonus(result, sound);
+  }
   if (motion) {
     const finish = make("button", "Show final result");
     finish.onclick = () => { skip = true; };
     if (frames.length > 1 || frames[0].wins.length > 1) status.after(finish);
     try {
-      for (let i = 0; i < frames.length; i++) {
+      for (let i = firstFrame; i < frames.length; i++) {
         if (skip || !stage.offsetWidth) {
           await show(frames.length - 1, false);
           break;
@@ -287,7 +325,7 @@ async function showSlots(stage, result, animate, status, sound, fast) {
     }
   } else {
     await show(frames.length - 1, false);
-    if (animate) sound.play(frames.length > 1 ? "bonus" : result.returned ? "win" : "stop");
+    if (animate) sound.play(result.returned ? "win" : "stop");
   }
   if (frames.length > 1) {
     const review = make("select");
