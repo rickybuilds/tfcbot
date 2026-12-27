@@ -388,9 +388,25 @@ export function setupArcade(api, refreshHistory = () => {}) {
     const auto = make("details", "", "bonus-buy");
     const stop = make("button");
     stop.hidden = true;
+    const complete = make("div", "", "fort-complete");
+    complete.setAttribute("role", "status");
+    const pause = make("div", "", "fort-pause");
+    function showCompletion(result) {
+      const spins = result.frames.at(-1).spin;
+      const net = result.returned - result.stake;
+      complete.replaceChildren(
+        make("strong", "Bonus complete"),
+        make("span", spins + " free spins · " + (result.tier || "Capture run")),
+        make("b", result.returned.toLocaleString() + " pts returned"),
+        make("span", "Cost " + result.stake.toLocaleString() + " · Net " +
+          (net > 0 ? "+" : "") + net.toLocaleString() + " pts"),
+      );
+    }
     let series = null;
     function stopAuto() {
+      series?.resume?.();
       series = null;
+      pause.replaceChildren();
       stop.hidden = true;
       if (!busy) controls.inert = false;
     }
@@ -435,7 +451,7 @@ export function setupArcade(api, refreshHistory = () => {}) {
       confirm.onclick = () => run("buy");
       buy.append(make("summary", "Buy bonus · 50× / 100× / 250×"), tierSelect, description, confirm);
       auto.append(make("summary", "Autospin"), count,
-        make("p", "Regular spins only. Stop after the current spin and its bonuses."), startAuto);
+        make("p", "Regular spins only. Autospin pauses after each bonus until you resume."), startAuto);
       updatePrices();
       stop.onclick = stopAuto;
       document.addEventListener("visibilitychange", () => {
@@ -459,7 +475,23 @@ export function setupArcade(api, refreshHistory = () => {}) {
               status.textContent += " · Autospin stopped. Insufficient points.";
               break;
             }
-            await new Promise(resolve => setTimeout(resolve, 900));
+            if (last?.frames?.length > 1) {
+              const left = size - i;
+              const resume = make("button", "Resume autospin");
+              pause.replaceChildren(make("span", "Paused · " + left +
+                (left === 1 ? " spin left" : " spins left") + " · " +
+                cost.toLocaleString() + " pts each"), resume);
+              stop.textContent = "Stop autospin";
+              await new Promise(resolve => {
+                session.resume = resolve;
+                resume.onclick = () => resolve();
+              });
+              if (session !== series) break;
+              session.resume = null;
+              pause.replaceChildren();
+            } else {
+              await new Promise(resolve => setTimeout(resolve, 900));
+            }
           }
         } finally {
           if (session === series) stopAuto();
@@ -498,7 +530,7 @@ export function setupArcade(api, refreshHistory = () => {}) {
       panel.prepend(heading);
       const consolePanel = make("div", "", "fort-console");
       panel.append(consolePanel);
-      consolePanel.append(meters, status, stop, controls);
+      consolePanel.append(meters, complete, pause, status, stop, controls);
       panel.append(help);
     }
     el("casino-history").before(panel);
@@ -603,6 +635,7 @@ export function setupArcade(api, refreshHistory = () => {}) {
     async function load() {
       if (busy) return;
       busy = true;
+      complete.replaceChildren();
       controls.inert = stage.inert = true;
       status.textContent = request ? "Playing…" : "Loading…";
       try {
@@ -615,6 +648,10 @@ export function setupArcade(api, refreshHistory = () => {}) {
         if (round) stake.value = round.stake;
         await render(last, !!data.result);
         if (game === "slots") {
+          if (data.result?.frames?.length > 1) {
+            showCompletion(data.result);
+            status.textContent = "";
+          }
           if (spinId) void publishHistory(data.result?.frames?.length > 1 ? spinId : null);
           credit.textContent = data.balance.toLocaleString();
           win.textContent = (last?.returned || 0).toLocaleString();

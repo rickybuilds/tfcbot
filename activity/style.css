@@ -569,3 +569,9 @@ header small{text-transform:uppercase;letter-spacing:.12em;font:bold 10px/1.3 sy
 @media(prefers-reduced-motion:no-preference){
   .vault-grid.show-win .hit[data-icon="7"] i{animation:fort-pop .5s ease-out 2}
 }
+.fort-complete:empty,.fort-pause:empty,#slots .fort-console p:empty{display:none}
+.fort-complete,.fort-pause{display:grid;gap:5px;margin:12px 0;text-align:center;font:600 13px system-ui;color:#dce9fa}
+.fort-complete{padding:14px 8px;border:1px solid #ca9348;border-radius:10px;background:radial-gradient(ellipse at top,#594120,#201b1c);overflow-wrap:anywhere}
+.fort-complete strong{color:#ffdb84;text-transform:uppercase;letter-spacing:.08em;font-size:16px}
+.fort-complete b{font-size:18px;color:#fff5d3}
+.fort-pause button{min-height:44px;background:#225743;border-color:#55ba97;color:#fff;font-weight:700}
