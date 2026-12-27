@@ -39,6 +39,7 @@ function spinSlots(random, lines = 27, tier = null, perLine = 1) {
   let wayUnits = 0, rounding = null, points = 0;
   const locked = new Set();
   let remaining = 0, boost = 1, meter = 0, units = 0, capture = 0, hits = 0;
+  const startingReturn = bought ? tier.cost * lines * perLine / 2 : 0;
   if (bought) {
     remaining = tier.spins + Number(random(100) < tier.extraChance);
     boost = tier.boost;
@@ -95,13 +96,13 @@ function spinSlots(random, lines = 27, tier = null, perLine = 1) {
     remaining += extra;
     // One shared random offset rounds cumulative fractional points without bias.
     if (free && rounding === null) rounding = random(scale);
-    points = units * perLine + Math.floor((wayUnits * lines * perLine + (rounding ?? 0)) / scale);
+    points = startingReturn + units * perLine + Math.floor((wayUnits * lines * perLine + (rounding ?? 0)) / scale);
     frames.push({ spin, rows, sticky, wildReels: [...locked], points, grid, wins, boost, meter, remaining, extra, award, defenses, units });
     boost = free ? Math.min(tier?.cap ?? 7, boost + locked.size - sticky.length) : 2;
   } while (remaining);
   const outcome = (bought ? tier.name + " · " : "") + hits + " hits · " + (frames.length > 1 ? "3,125 ways" : lines + " lines") +
     (frames.length > 1 ? " · " + frames.at(-1).spin + " free spins" : "") +
     (capture ? " · Capture " + capture + "×" : "");
-  return { frames, lines, units, points, outcome };
+  return { frames, lines, units, startingReturn, points, outcome };
 }
 module.exports = { spinSlots, stops, freeStops, supplyDrop };

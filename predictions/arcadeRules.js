@@ -9,9 +9,9 @@ const symbols = ["Shells", "Medkit", "Armor", "Conc", "RPG", "Sentry", "Spy", "F
 const denominations = [1, 5, 10, 25, 50, 100, 200, 500, 1000];
 const wayScale = 1350;
 const bonusTiers = [
-  { name: "Standard", wilds: 1, scale: wayScale, cost: 50, spins: 8, extraChance: 14, boost: 2, cap: 7 },
-  { name: "Super", wilds: 2, scale: 6725, cost: 100, spins: 9, extraChance: 52, boost: 4, cap: 9 },
-  { name: "Ultimate", wilds: 3, scale: 24850, cost: 250, spins: 11, extraChance: 41, boost: 8, cap: 13, defense: true },
+  { name: "Standard", wilds: 1, scale: 3700, cost: 50, spins: 8, extraChance: 14, boost: 2, cap: 7 },
+  { name: "Super", wilds: 2, scale: 15140, cost: 100, spins: 9, extraChance: 52, boost: 4, cap: 9 },
+  { name: "Ultimate", wilds: 3, scale: 56080, cost: 250, spins: 11, extraChance: 41, boost: 8, cap: 13, defense: true },
 ];
 const linePays = [
   [4, 13, 35], [6, 20, 65], [11, 32, 105],

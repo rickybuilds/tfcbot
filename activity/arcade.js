@@ -17,7 +17,7 @@ function make(tag, text = "", className = "") {
   return node;
 }
 const rules = {
-  slots: "Paid spins use lines. Each line pays its best run from the left. Spy is wild. Flags only count toward bonuses. Each win multiplies your bet per line. Theoretical RTP is 96.55% for regular spins and about 96.5% for each bonus tier. Arrows show each added line. " +
+  slots: "Purchased bonuses include half the purchase price in the final return, plus ways and defense prizes. Paid spins use lines. Each line pays its best run from the left. Spy is wild. Flags only count toward bonuses. Each win multiplies your bet per line. Theoretical RTP is 96.55% for regular spins and about 96.5% for each bonus tier. Arrows show each added line. " +
     "3 / 4 / 5+ flags anywhere start 5 / 8 / 12 free spins at 2×. Free spins play all 3,125 ways on 5 × 5. Triggered and Standard bonuses start with one wild reel, Super with two and Ultimate with three. Starting reels are random. Each later spin has a " + spyChance + "% chance to lock another random reel until all five are wild. Locked reels stay wild through retriggers. Each new reel adds 1× from the next spin. Two or more bonus flags add two spins (15 total max). " +
     "Every three flags during free spins launch Sentry Defense. Each shot has a 30% hit chance. Hits level up the sentry and restore both attempts. Two consecutive misses or level 3 ends defense. Levels 0–3 open 1 / 2 / 3 / 5 supply reels. Add their prizes and multiply by the regular spin cost. Each reel independently rolls low (45%), standard (50%) or rare (5%). All five together can pay up to 374×. Spare flags carry until free spins end.",
   plinko: "Eight even left/right bounces. Returns round down to whole points.",
@@ -202,7 +202,7 @@ async function showSlots(stage, result, animate, status, sound, fast) {
       supply.remove();
     }
     const bank = f.points;
-    const gain = bank - (frames[index - 1]?.points || 0);
+    const gain = bank - (frames[index - 1]?.points ?? result.startingReturn ?? 0);
     footer.dataset.win = String(gain > 0);
     footer.textContent = [f.extra && "+" + f.extra + " free spins", f.award && "Defense +" + f.award + "×",
       f.spin ? ways.toLocaleString() + (ways === 1 ? " way" : " ways") : f.wins.length + (f.wins.length === 1 ? " hit" : " hits"), bank.toLocaleString() + " pts total"].filter(Boolean).join(" · ");
@@ -291,6 +291,19 @@ function board(stage, result) {
     );
 }
 export function setupArcade(api, refreshHistory = () => {}) {
+  async function publishHistory(id) {
+    // Reveal is idempotent. Never replay a wager to recover a missed update.
+    if (id) {
+      for (const delay of [0, 1000, 4000]) {
+        if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+        try {
+          await api("slots", { action: "reveal", id });
+          break;
+        } catch { /* The server also expires abandoned reveals. */ }
+      }
+    }
+    queueMicrotask(refreshHistory);
+  }
   const panels = new Map();
   for (const [game, name] of Object.entries(names)) {
     const tab = make("button", name);
@@ -364,7 +377,7 @@ export function setupArcade(api, refreshHistory = () => {}) {
         description.textContent = tier.wilds + (tier.wilds === 1 ? " sticky wild reel · " : " sticky wild reels · ") + tier.spins + " free spins starting at " + tier.boost +
           "× (max " + tier.cap + "×). " + tier.extraChance + "% chance of one extra spin. " +
           (tier.defense ? "Guaranteed Sentry Defense on spin one. " : "") +
-          "All 3,125 ways. Your total regular bet sets the prize scale.";
+          "Starts with " + (cost * tier.cost / 2).toLocaleString() + " pts (50% of price) in your return. All 3,125 ways.";
         confirm.textContent = "Buy " + tier.name + " · " + (cost * tier.cost).toLocaleString() + " pts";
         startAuto.textContent = "Start " + count.value + " spins · " +
           (cost * Number(count.value)).toLocaleString() + " pts total";
@@ -557,10 +570,7 @@ export function setupArcade(api, refreshHistory = () => {}) {
         if (round) stake.value = round.stake;
         await render(last, !!data.result);
         if (game === "slots") {
-          if (spinId && data.result?.frames?.length > 1) {
-            void api("slots", { action: "reveal", id: spinId })
-              .then(() => refreshHistory()).catch(() => {});
-          }
+          if (spinId) void publishHistory(data.result?.frames?.length > 1 ? spinId : null);
           credit.textContent = data.balance.toLocaleString();
           win.textContent = (last?.returned || 0).toLocaleString();
         }

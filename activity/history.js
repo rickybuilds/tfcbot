@@ -12,7 +12,7 @@ function instantOutcome(game, result) {
   return result.outcome === 'tie' ? 'Tie' : capitalize(result.outcome) + ' wins';
 }
 
-function recentGames(store, game, now = Date.now()) {
+function recentGames(store, game, now = Date.now(), userId = null) {
   if (!supported.has(game)) throw Error('Choose a casino game.');
   const name = id => store.metadata('casino:player-name:' + id, 'Unknown player');
   const player = (id, net) => ({name:name(id), net});
@@ -29,20 +29,22 @@ function recentGames(store, game, now = Date.now()) {
   }
 
   if (instant.has(game)) {
+    const personal = game === "slots" && userId != null;
     return store.db.prepare(`
       SELECT stake.account_id, receipt.metadata
       FROM prediction_transactions stake
       JOIN prediction_transactions receipt ON receipt.operation_key=stake.operation_key AND receipt.entry_key='result'
       WHERE stake.kind='game_stake' AND json_extract(stake.metadata,'$.game')=?
+      ${personal ? "AND stake.account_id=?" : ""}
       AND NOT EXISTS (
         SELECT 1 FROM prediction_meta m
         WHERE m.key='slots:playing:' || stake.account_id AND m.value=stake.operation_key
           AND stake.created_at > ?
       )
       ORDER BY stake.created_at DESC, stake.id DESC LIMIT 20
-    `).all(game, now - 10 * 60 * 1000).map(row => {
+    `).all(game, ...(personal ? [String(userId)] : []), now - 10 * 60 * 1000).map(row => {
       const {result} = JSON.parse(row.metadata);
-      return {outcome:instantOutcome(game,result), players:[player(row.account_id,result.returned-result.stake)]};
+      return {outcome:instantOutcome(game,result), ...(personal ? {stake:result.stake,returned:result.returned} : {}), players:[player(row.account_id,result.returned-result.stake)]};
     });
   }
 

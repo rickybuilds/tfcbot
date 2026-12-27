@@ -254,7 +254,7 @@ function theoreticalRtp() {
     const {spins,extraChance,boost,cost}=tier;
     const bonus=bonusValue(boost,tier.cap,tier.wilds,tier.scale);
     const mean=(1-extraChance/100)*bonus(spins)+extraChance/100*bonus(spins+1);
-    return (mean+(tier.defense?defense:0))/cost;
+    return 0.5+(mean+(tier.defense?defense:0))/cost;
   });
   return {regular:total,buy};
 }
@@ -266,6 +266,8 @@ test('tier costs scale with the selected lines and denomination, including maxim
     store.change('a',stake-1000,{operationKey:'seed',actorId:'a',now:1},{kind:'grant',entryKey:'seed'});
     const body={action:'buy',tier:tier.name,lines:27,perLine:1000,stake};
     const result=act(1,body);
+    assert.equal(result.startingReturn,stake/2);
+    assert.ok(result.frames.every(f=>f.points>=stake/2));
     assert.equal(result.frames.length,tier.spins);
     assert.equal(result.frames[0].boost,tier.boost);
     const wilds = result.frames[0].wildReels;
@@ -305,7 +307,7 @@ test('Sentry Defense unlocks 1, 2, 3 or 5 supply reels and pays their exact sum'
     const round=frame.defenses[0];
     assert.deepEqual(round.prizes,[32,21,52,123,146].slice(0,size));
     assert.equal(round.award,[32,53,105,374][level]);
-    assert.equal(frame.points,Math.floor(3125*24*bonusTiers[2].boost/bonusTiers[2].scale)+round.award);
+    assert.equal(frame.points,125+Math.floor(3125*24*bonusTiers[2].boost/bonusTiers[2].scale)+round.award);
   }
 });
 
@@ -322,7 +324,7 @@ test('free spins use the whole bet and always lock a full reel, regardless of pa
   const one=spinSlots(roll,1,bonusTiers[0],25);
   const many=spinSlots(roll,25,bonusTiers[0],1);
   assert.equal(one.points,many.points);
-  assert.equal(one.points,Math.floor(25*3125*24*(2+7*3)/1350));
+  assert.equal(one.points,625+Math.floor(25*3125*24*(2+7*3)/3700));
   for(const frame of one.frames){
     assert.deepEqual(frame.wildReels,[3]);
     assert.deepEqual(frame.grid.slice(15,20),Array(5).fill(6));
@@ -347,4 +349,25 @@ test('history withholds the bonus until matching reveal, with a timeout for disc
   assert.deepEqual(act(1,body),result);
   assert.equal(store.account('a').balance,balance);
   assert.equal(recentGames(store,'slots',50).length,1);
+});
+
+test('personal slots history filters before limiting and includes revealed bonuses', t=>{
+  const {store,act}=table(t,'slots');
+  const games=new PointGames(store,{randomInt:()=>0});
+  const mine=()=>recentGames(store,'slots',500,'a');
+  for(let i=1;i<=22;i++)act(i,{action:'start',lines:i,perLine:1,stake:i});
+  for(let i=23;i<=45;i++)play(games,'slots','b',{action:'start',lines:1,perLine:1,stake:1},
+    {operationKey:'b'+i,actorId:'b',now:i});
+  assert.deepEqual(mine().map(row=>row.stake),Array.from({length:20},(_,i)=>22-i));
+  const body={action:'buy',tier:'Standard',lines:1,perLine:1,stake:50};
+  const result=act(46,body);
+  assert.equal(mine()[0].stake,22);
+  act(46,{action:'reveal'});
+  act(46,{action:'reveal'});
+  assert.equal(mine().length,20);
+  assert.match(mine()[0].outcome,/Standard/);
+  assert.equal(mine()[0].returned,result.returned);
+  assert.equal(mine()[0].players[0].net,result.returned-50);
+  assert.equal(recentGames(store,'slots',500).length,20);
+  assert.equal(recentGames(store,'slots',500,'nobody').length,0);
 });

@@ -391,14 +391,18 @@ async function refreshHistory() {
   const game = activeGame, request = ++historyRequest;
   const status = el('casino-history-status');
   try {
-    const {games} = await api('history/' + game);
+    const mine = game === 'slots' && el('slots-history-view').value === 'mine';
+    const {games} = await api('history/' + game + (mine ? '/mine' : ''));
     if (request !== historyRequest || activeGame !== game) return;
-    const rows = games.map(({outcome,players}) => {
+    const rows = games.map(({outcome,players,stake,returned}) => {
       const row = document.createElement('li');
       const title = document.createElement('strong');
       title.textContent = outcome;
       const summary = document.createElement('span');
-      summary.textContent = players.map(({name,net}) =>
+      summary.textContent = mine
+        ? 'Cost ' + stake.toLocaleString() + ' · Returned ' + returned.toLocaleString() +
+          ' · Net ' + players[0].net.toLocaleString() + ' pts'
+        : players.map(({name,net}) =>
         name + ' · ' + (net > 0 ? '+' : '') + net.toLocaleString() + ' pts'
       ).join(' / ');
       row.append(title,summary);
@@ -410,6 +414,11 @@ async function refreshHistory() {
     if (request === historyRequest && activeGame === game) status.textContent = 'Could not load recent games.';
   }
 }
+el('slots-history-view').onchange = () => {
+  historyRequest++;
+  el('casino-history-list').replaceChildren();
+  void refreshHistory();
+};
 el('casino-history').ontoggle = () => void refreshHistory();
 
 async function selectGame(game){
@@ -419,6 +428,8 @@ async function selectGame(game){
     el('casino-history-list').replaceChildren();
     el('casino-history-status').textContent = '';
   }
+  el('slots-history-view').hidden = game !== 'slots';
+  if (game === 'slots' && activeGame !== game) el('casino-history').open = true;
   activeGame=game;
   el('casino-history').hidden = game === 'casino'||game === 'rocket';
   rocket.select(game);

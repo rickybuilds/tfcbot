@@ -224,6 +224,8 @@ function start(games, onBlackjackChange = () => {}) {
         const user = session.table.userId;
         return json(200,{round:arcade.current(games.store,solo,user),balance:games.store.account(user)?.balance ?? 1000});
       }
+      if (url === '/history/slots/mine' && req.method === 'GET')
+        return json(200, {games:recentGames(games.store,'slots',Date.now(),session.table.userId)});
       const history = /^\/history\/([a-z]+)$/.exec(url);
       if (history && req.method === 'GET') return json(200, {games:recentGames(games.store,history[1])});
       if (url === '/presence' && req.method === 'POST') {
