@@ -461,9 +461,9 @@ header small{text-transform:uppercase;letter-spacing:.12em;font:bold 10px/1.3 sy
 .fort-banner strong{font:italic 1000 9cqw/.95 Impact,system-ui;letter-spacing:.04em;color:#ffe9aa;-webkit-text-stroke:.25cqw #371d0c;text-shadow:0 .55cqw #ce7632,0 1cqw #1b1617,0 0 2cqw #000}
 .vault-grid{position:relative;display:grid;grid-template:100%/repeat(5,20%);width:min(100%,650px);aspect-ratio:5/3;container-type:inline-size;background:#070d13;box-shadow:0 0 0 2px #545956,0 4px 12px #0009}
 .fort-drum{overflow:hidden;position:relative}
-/* Extra symbols on a spinning strip must not size the three-row window. */
+/* Extra symbols on a spinning strip must not size the visible window. */
 .fort-tape{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center}
-.vault-grid .solo-reel{flex:0 0 32%;width:96%;margin:2% 0;max-width:none;border-radius:1.3cqw;background:radial-gradient(ellipse at 50% 40%,#395370,#14233a 80%);border:1px solid #3c5571;box-shadow:inset 0 -3px #090e22,inset 0 1px #ffffff30;color:#f3dfb1}
+.vault-grid .solo-reel{flex:0 0 calc(100% / var(--rows,3) - .8cqw);width:96%;margin:2% 0;max-width:none;border-radius:1.3cqw;background:radial-gradient(ellipse at 50% 40%,#395370,#14233a 80%);border:1px solid #3c5571;box-shadow:inset 0 -3px #090e22,inset 0 1px #ffffff30;color:#f3dfb1}
 .vault-grid .solo-reel:after{content:"";position:absolute;inset:0;background:linear-gradient(155deg,#fff2,transparent 40%,#0001 41%,transparent 70%)}
 .vault-grid i{display:block;width:84%;height:78%;background:center/contain no-repeat;filter:drop-shadow(1px 3px 2px #0009)}
 .vault-grid .solo-reel>i{position:absolute;top:1%}
@@ -543,3 +543,12 @@ header small{text-transform:uppercase;letter-spacing:.12em;font:bold 10px/1.3 sy
 .fort-crate.open{background:radial-gradient(#995d1b,#391f0c);color:#ffec9f;border-color:#ffcd57;box-shadow:inset 0 0 3cqw #ffb73580;animation:fort-expand .38s ease-out}
 .fort-crate.open i{opacity:1;filter:drop-shadow(0 3px 4px #221400)}
 @keyframes fort-expand{from{transform:scaleY(.25)}70%{transform:scaleY(1.05)}}
+
+.vault-grid.expanded{aspect-ratio:1}
+.vault-grid .held-spy{border:2px solid #e4acff;box-shadow:inset 0 0 3cqw #b546ff99;color:#fceaff}
+.vault-grid .spy-anchor{position:absolute;left:2%;height:calc(100% / var(--rows) - .8cqw);z-index:1}
+@media(prefers-reduced-motion:no-preference){
+  .vault-grid.expanded{animation:fort-grow .42s ease-out}
+  .vault-grid .held-spy:not([data-held]) i{animation:fort-pop .6s ease-out}
+}
+@keyframes fort-grow{from{aspect-ratio:5/3}to{aspect-ratio:1}}

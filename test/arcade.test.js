@@ -88,13 +88,22 @@ test('slots score the best left-to-right run, including wilds', () => {
 test('free spins retrigger, carry flags and resume after Sentry Defense', t => {
   const grid = (...rolls) => rolls.concat(Array(15-rolls.length).fill(0));
   const {act,store} = table(t, 'slots', [
-    ...grid(99,99,99), ...grid(99,95,99), ...grid(99),
+    ...grid(99,99,99), ...Array(25).fill(0).map((_,i)=>[9900,9800,0,9900][i]||0),
+    9900,...Array(23).fill(0),
     99,0,99,0,99,0,
   ]);
   const body = {action:'start', stake:10, perLine:10, lines:1};
   const result = act(1, body);
   assert.equal(result.frames.length, 8);
   assert.equal(result.frames[1].extra, 2);
+  assert.equal(result.frames[0].grid.length,15);
+  assert.equal(result.frames[1].grid.length,25);
+  assert.deepEqual(result.frames[1].sticky,[]);
+  for(const frame of result.frames.slice(2)){
+    assert.deepEqual(frame.sticky,[1]);
+    assert.equal(frame.grid[1],6);
+    assert.equal(frame.boost,3);
+  }
   assert.equal(result.frames[2].award, 50);
   assert.equal(result.frames[2].defenses[0].shots.length, 6);
   assert.equal(result.frames[3].boost, 3);
@@ -104,11 +113,11 @@ test('free spins retrigger, carry flags and resume after Sentry Defense', t => {
 });
 
 test('multiple defenses stack even on the final free spin', () => {
-  const result = require('../predictions/slots').spinSlots(() => 99);
+  const result = require('../predictions/slots').spinSlots(n => n-1);
   assert.equal(result.frames.length, 16);
   assert.equal(result.frames.at(-1).remaining, 0);
-  assert.equal(result.frames.at(-1).defenses.length, 5);
-  assert.equal(result.units / result.lines, 15 * 5 * 32);
+  assert.equal(result.frames.at(-1).defenses.length, 9);
+  assert.equal(result.units / result.lines, 125 * 32);
 });
 
 test('every denomination pays precisely across all lines', t => {
@@ -145,22 +154,22 @@ test('bonus purchase validates price, funds and pause, then settles once', t => 
 
 test('bought bonuses include defenses and cap at 15 spins', () => {
   const {spinSlots}=require('../predictions/slots');
-  const result=spinSlots(()=>99,27,bonusTiers[0]);
+  const result=spinSlots(n=>n-1,27,bonusTiers[0]);
   assert.equal(result.frames.length,15);
   assert.equal(result.frames.at(-1).remaining,0);
-  assert.equal(result.frames[0].defenses.length,5);
+  assert.equal(result.frames[0].defenses.length,8);
   let first=true;
   assert.equal(spinSlots(()=>{if(first){first=false;return 70;}return 0;},27,bonusTiers[0]).frames.length,9);
 });
 
 test('theoretical returns include retriggers, wild boosts and defenses', () => {
   const {regular,buy}=theoreticalRtp();
-  assert.equal((regular*100).toFixed(2),'96.62');
+  assert.equal((regular*100).toFixed(2),'96.57');
   for(const rtp of buy) assert.ok(rtp>=0.96 && rtp<=0.97, String(rtp));
 });
 
 const {scoreLine,bonusTiers}=require('../predictions/arcadeRules');
-const {stops,supplyDrop}=require('../predictions/slots');
+const {stops,freeStops,supplyDrop}=require('../predictions/slots');
 function theoreticalRtp() {
   // All lines have the same marginal distribution. Enumerate one line.
   const probs=stops.map((end,i)=>(end-(stops[i-1]||0))/100);
@@ -170,47 +179,72 @@ function theoreticalRtp() {
     return probs.reduce((sum,p,i)=>sum+p*expected([...grid,i]),0);
   }
   const base=expected([]);
-  // Joint distribution of flag and spy counts on a board.
-  let counts=new Map([[0,1]]);
-  for(let n=0;n<15;n++){
-    const next=new Map();
-    for(const [key,p] of counts){
-      for(const [delta,q] of [[0,1-probs[6]-probs[7]],[1,probs[6]],[16,probs[7]]]){
-        next.set(key+delta,(next.get(key+delta)||0)+p*q);
+  // Conditional on the final wild count, their positions are uniform.
+  // Average each line over all possible wild positions without replacement.
+  const weights=freeStops.map((end,i)=>(end-(freeStops[i-1]||0))/freeStops.at(-1));
+  const spy=weights[6],flag=weights[7];
+  function choose(n,k){
+    let v=1;
+    for(let i=1;i<=k;i++) v=v*(n-i+1)/i;
+    return v;
+  }
+  const byWild=Array(6).fill(0);
+  function enumerate(grid,wilds,prob){
+    if(grid.length===5){
+      byWild[wilds]+=prob*(scoreLine(grid,line)?.pay||0);
+      return;
+    }
+    weights.forEach((w,i)=>enumerate([...grid,i],wilds+Number(i===6),
+      prob*(i===6?1:w/(1-spy))));
+  }
+  enumerate([],0,1);
+  const transitions=Array.from({length:26},(_,locked)=>{
+    const paths=[];
+    const n=25-locked;
+    for(let added=0;added<=n;added++){
+      const count=locked+added;
+      const pay=byWild.reduce((sum,v,k)=>sum+v*choose(count,k)*choose(25-count,5-k)/
+        (choose(25,5)*choose(5,k)),0);
+      for(let flags=0;flags<=n-added;flags++){
+        const p=choose(n,added)*choose(n-added,flags)*spy**added*flag**flags*
+          (1-spy-flag)**(n-added-flags);
+        paths.push({count,pay,flags,p});
       }
     }
-    counts=next;
-  }
+    return paths;
+  });
   const advance=1-0.7**2;
   const means = [0,1,2,3,4].map(i =>
     Array.from({length:100},(_,roll)=>supplyDrop(i,roll)).reduce((a,b)=>a+b,0)/100);
   const defense=means[0]+means[1]*advance+means[2]*advance**2+(means[3]+means[4])*advance**3;
-  let cap=8;
-  const cache=new Map();
-  function bonus(played,left,meter,boost){
-    if(!left)return 0;
-    const id=[played,left,meter,boost].join();
-    if(cache.has(id))return cache.get(id);
-    let value=base*boost;
-    for(const [key,p] of counts){
-      const flags=key>>4, spies=key%16;
-      const next=Math.min(14-played,left-1+(flags>=2?2:0));
-      value+=p*(Math.floor((meter+flags)/3)*defense+
-        bonus(played+1,next,(meter+flags)%3,Math.min(cap,boost+spies)));
+  function bonusValue(start,cap){
+    const cache=new Map();
+    function bonus(played,left,meter,locked){
+      if(!left)return 0;
+      const id=(((played*16+left)*3+meter)*26+locked);
+      if(cache.has(id))return cache.get(id);
+      const boost=Math.min(cap,start+locked);
+      let value=0;
+      for(const {count,pay,flags,p} of transitions[locked]){
+        const next=Math.min(14-played,left-1+(flags>=2?2:0));
+        value+=p*(pay*boost+Math.floor((meter+flags)/3)*defense+
+          bonus(played+1,next,(meter+flags)%3,count));
+      }
+      cache.set(id,value);
+      return value;
     }
-    cache.set(id,value);
-    return value;
+    return n=>bonus(0,n,0,0);
   }
+  const regularBonus=bonusValue(2,8);
   let total=base;
-  for(const [key,p] of counts){
-    const flags=key>>4;
-    if(flags>=3)total+=p*bonus(0,flags===3?5:flags===4?8:12,0,2);
+  for(let flags=3;flags<=15;flags++){
+    total+=choose(15,flags)*probs[7]**flags*(1-probs[7])**(15-flags)*
+      regularBonus(flags===3?5:flags===4?8:12);
   }
   const buy=bonusTiers.map(tier=>{
     const {spins,extraChance,boost,cost}=tier;
-    cap=tier.cap;
-    cache.clear();
-    const mean=(1-extraChance/100)*bonus(0,spins,0,boost)+extraChance/100*bonus(0,spins+1,0,boost);
+    const bonus=bonusValue(boost,tier.cap);
+    const mean=(1-extraChance/100)*bonus(spins)+extraChance/100*bonus(spins+1);
     return (mean+(tier.defense?defense:0))/cost;
   });
   return {regular:total,buy};
@@ -236,7 +270,7 @@ test('each tier caps spy boosts and grants its extra spin at the configured thre
   const {spinSlots}=require('../predictions/slots');
   for(const tier of bonusTiers){
     let first=true;
-    const result=spinSlots(()=>{if(first){first=false;return tier.extraChance-1;}return 95;},1,tier);
+    const result=spinSlots(()=>{if(first){first=false;return tier.extraChance-1;}return 9800;},1,tier);
     assert.equal(result.frames.length,tier.spins+1);
     assert.equal(result.frames[1].boost,tier.cap);
   }
@@ -245,7 +279,7 @@ test('each tier caps spy boosts and grants its extra spin at the configured thre
 test('Sentry Defense unlocks 1, 2, 3 or 5 supply reels and pays their exact sum',()=>{
   const {spinSlots}=require('../predictions/slots');
   for (const [level,size] of [1,2,3,5].entries()) {
-    const rolls=[99,...Array(15).fill(0),...Array(level).fill(0)];
+    const rolls=[99,...Array(25).fill(0),...Array(level).fill(0)];
     if(level<3)rolls.push(99,99);
     rolls.push(...Array(size).fill(95));
     const result=spinSlots(()=>rolls.shift()??0,1,bonusTiers[2]);
@@ -253,6 +287,27 @@ test('Sentry Defense unlocks 1, 2, 3 or 5 supply reels and pays their exact sum'
     const round=frame.defenses[0];
     assert.deepEqual(round.prizes,[32,21,52,123,146].slice(0,size));
     assert.equal(round.award,[32,53,105,374][level]);
-    assert.equal(frame.units,35*16+round.award);
+    assert.equal(frame.units,35*bonusTiers[2].boost+round.award);
   }
+});
+
+test('expanded paths cover every cell and keep the selected line count',()=>{
+  const {freePaylines}=require('../predictions/arcadeRules');
+  assert.equal(new Set(freePaylines.map(String)).size,27);
+  assert.equal(new Set(freePaylines.flat()).size,25);
+  assert.ok(freePaylines.every(path=>path.length===5 && path.every((pos,i)=>Math.floor(pos/5)===i)));
+});
+
+test('bought sticky wilds on outer rows pay again without boosting twice and reset next game',()=>{
+  const {spinSlots}=require('../predictions/slots');
+  const rolls=[99,...Array.from({length:25},(_,i)=>i%5===4?9800:0)];
+  const result=spinSlots(()=>rolls.shift()??0,3,bonusTiers[0]);
+  for(const frame of result.frames.slice(1)){
+    assert.deepEqual(frame.sticky,[4,9,14,19,24]);
+    assert.equal(frame.boost,7);
+    assert.equal(frame.wins[2].pay,575);
+  }
+  const next=spinSlots(()=>0,3);
+  assert.deepEqual(next.frames[0].sticky,[]);
+  assert.equal(next.frames[0].rows,3);
 });

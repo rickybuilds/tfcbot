@@ -8,9 +8,9 @@ const symbols = ["Shells", "Medkit", "Armor", "Conc", "RPG", "Sentry", "Spy", "F
 // Each row pays for three, four or five consecutive reels from the left.
 const denominations = [1, 5, 10, 25, 50, 100, 200, 500, 1000];
 const bonusTiers = [
-  { name: "Standard", cost: 50, spins: 9, extraChance: 70, boost: 2, cap: 8 },
-  { name: "Super", cost: 100, spins: 11, extraChance: 17, boost: 6, cap: 12 },
-  { name: "Ultimate", cost: 250, spins: 14, extraChance: 28, boost: 16, cap: 22, defense: true },
+  { name: "Standard", cost: 50, spins: 9, extraChance: 16, boost: 2, cap: 8 },
+  { name: "Super", cost: 100, spins: 11, extraChance: 60, boost: 4, cap: 12 },
+  { name: "Ultimate", cost: 250, spins: 13, extraChance: 33, boost: 11, cap: 22, defense: true },
 ];
 const linePays = [
   [4, 13, 35], [6, 20, 65], [11, 32, 105],
@@ -23,6 +23,14 @@ const paylines = [
   "21112", "11011", "11211", "02020", "20202", "00200", "22022",
   "02220", "20002", "01222", "21000", "00012", "22210",
 ].map(path => Array.from(path, (row, col) => 3 * col + Number(row)));
+
+// Free spins use the same line count but span all five rows.
+const freePaylines = [
+  "22222", "00000", "44444", "01234", "43210", "11111", "33333",
+  "02420", "42024", "00134", "44310", "20002", "24442", "02220",
+  "42224", "22022", "22422", "04040", "40404", "00400", "44044",
+  "04440", "40004", "12321", "32123", "21012", "23432",
+].map(path => Array.from(path, (row, col) => 5 * col + Number(row)));
 
 function scoreLine(grid, line) {
   let best = null;
@@ -79,4 +87,4 @@ function quote(round, direction) {
     ? Math.min(25 * round.stake, Math.floor((round.value * 12) / wins))
     : 0;
 }
-module.exports = { denominations, bonusTiers, paylines, names, symbols, linePays, scoreLine, bins, hands, pokerHand, quote };
+module.exports = { denominations, bonusTiers, paylines, freePaylines, names, symbols, linePays, scoreLine, bins, hands, pokerHand, quote };

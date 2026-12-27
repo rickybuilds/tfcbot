@@ -4,7 +4,7 @@ import {
   names,
   symbols,
   linePays, denominations, bonusTiers,
-  paylines,
+  paylines, freePaylines,
   bins,
   hands,
   quote,
@@ -17,8 +17,8 @@ function make(tag, text = "", className = "") {
   return node;
 }
 const rules = {
-  slots: "Each line pays its best run from the left. Spy is wild. Flags only count toward bonuses. Each win multiplies your bet per line. Theoretical RTP is 96.62% for regular spins and about 96.5% for each bonus tier. Arrows show each added line. " +
-    "3 / 4 / 5+ flags anywhere start 5 / 8 / 12 free spins at 2×. Each bonus Spy adds 1× from the next spin (max 8× for regular spins, tier cap for purchases). Two or more bonus flags add two spins (15 total max). " +
+  slots: "Each line pays its best run from the left. Spy is wild. Flags only count toward bonuses. Each win multiplies your bet per line. Theoretical RTP is 96.57% for regular spins and about 96.5% for each bonus tier. Arrows show each added line. " +
+    "3 / 4 / 5+ flags anywhere start 5 / 8 / 12 free spins at 2×. Free spins expand to 5 × 5 with the same number of lines. Spies that land during free spins lock through all retriggers. Each new Spy adds 1× from the next spin (max 8× for regular spins, tier cap for purchases). Two or more bonus flags add two spins (15 total max). " +
     "Every three flags during free spins launch Sentry Defense. Each shot has a 30% hit chance. Hits level up the sentry and restore both attempts. Two consecutive misses or level 3 ends defense. Levels 0–3 open 1 / 2 / 3 / 5 supply reels. Add their prizes and multiply by the regular spin cost. Each reel independently rolls low (45%), standard (50%) or rare (5%). All five together can pay up to 374×. Spare flags carry until free spins end.",
   plinko: "Eight even left/right bounces. Returns round down to whole points.",
   highlow:
@@ -49,13 +49,21 @@ async function rollColumn(grid, tiles, column, sound, quick) {
     }
     tape.append(runway, ...tiles);
     drum.setAttribute("aria-hidden", "true");
-    const end = -100 * steps / 3;
+    const end = -100 * steps / tiles.length;
+    for (const [row, tile] of tiles.entries()) {
+      if (!tile.dataset.held) continue;
+      const anchor = tile.cloneNode(true);
+      anchor.classList.add("spy-anchor");
+      anchor.style.top = (row * 100 / tiles.length) + "%";
+      drum.append(anchor);
+    }
     const duration = (quick ? 420 : 1000) + column * (quick ? 80 : 185);
     await tape.animate([
       { transform: "translateY(0)", easing: "cubic-bezier(.28,.04,.44,1)" },
       { transform: "translateY(" + (end - 1.6) + "%)", offset: .92 },
       { transform: "translateY(" + end + "%)" },
     ], { duration, delay: column * 30, fill: "backwards" }).finished;
+    drum.querySelectorAll(".spy-anchor").forEach(node => node.remove());
     sound.play("stop");
     if (tiles.some(tile => tile.dataset.icon === "7")) sound.play("flag");
     drum.removeAttribute("aria-hidden");
@@ -98,6 +106,10 @@ async function showSlots(stage, result, animate, status, sound, fast) {
   let skip = false;
   async function show(index, spin) {
     const f = frames[index];
+    const rows = f.rows || 3;
+    const paths = rows === 5 ? freePaylines : paylines;
+    grid.style.setProperty("--rows", rows);
+    grid.classList.toggle("expanded", rows === 5);
     defense.replaceChildren();
     footer.dataset.win = "false";
     const metrics = f.spin
@@ -111,22 +123,30 @@ async function showSlots(stage, result, animate, status, sound, fast) {
     footer.textContent = spin ? "Spinning…" : "";
     grid.replaceChildren();
     const tiles = f.grid.map(() => make("span", "", "solo-reel"));
-    tiles.forEach((tile, i) => land(tile, f.grid[i]));
+    tiles.forEach((tile, i) => {
+      land(tile, f.grid[i]);
+      if (rows === 5 && f.grid[i] === 6) {
+        tile.classList.add("held-spy");
+        if (f.sticky.includes(i)) tile.dataset.held = "true";
+        tile.lastElementChild.textContent = "Locked";
+        tile.setAttribute("aria-label", "Locked Spy wild");
+      }
+    });
     if (spin) sound.play("spin");
     await Promise.all(Array.from({ length: 5 }, (_, col) =>
-      rollColumn(grid, tiles.slice(col * 3, col * 3 + 3), col, spin && sound, fast || f.spin > 0)
+      rollColumn(grid, tiles.slice(col * rows, (col + 1) * rows), col, spin && sound, fast || f.spin > 0)
     ));
     if (!result) {
       footer.textContent = "Spy is wild   ·   3 flags start a capture run";
       return;
     }
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 500 300");
+    svg.setAttribute("viewBox", "0 0 500 " + rows * 100);
     for (const { line, count } of f.wins) {
       const path = document.createElementNS(svg.namespaceURI, "polyline");
-      path.setAttribute("points", paylines[line].slice(0, count).map((pos, col) => {
+      path.setAttribute("points", paths[line].slice(0, count).map((pos, col) => {
         tiles[pos].classList.add("hit");
-        return [50 + col * 100, 50 + pos % 3 * 100].join(",");
+        return [50 + col * 100, 50 + pos % rows * 100].join(",");
       }).join(" "));
       svg.append(path);
     }
@@ -321,10 +341,9 @@ export function setupArcade(api) {
         path.map(pos => ["↑", "–", "↓"][pos % 3]).join(""), i + 1)));
       lines.value = "27";
       lineLabel.append(lines);
-      label.replaceChildren("Bet per line", perLine);
-      for (const cents of denominations) {
-        const amount = cents < 100 ? cents + "¢" : "$" + cents / 100;
-        perLine.add(new Option(amount + " · " + cents + (cents === 1 ? " pt" : " pts"), cents));
+      label.replaceChildren("Points per line", perLine);
+      for (const points of denominations) {
+        perLine.add(new Option(points.toLocaleString() + (points === 1 ? " pt" : " pts"), points));
       }
       const description = make("p");
       const confirm = make("button");
@@ -400,12 +419,15 @@ export function setupArcade(api) {
       linePays.forEach((row, i) => {
         pays.append(make("b", symbols[i]), ...row.map(n => make("span", n + "×")));
       });
+      const routes = make("details");
+      routes.append(make("summary", "Free-spin paths · rows 1–5 from the top"));
+      freePaylines.forEach((path,i) => routes.append(make("div", (i+1) + " · " + path.map(pos=>pos%5+1).join(" – "))));
       const drops = make("div", "", "fort-pays");
       for (const heading of ["Supply", "Low", "Standard", "Rare"]) drops.append(make("strong", heading));
       [[2,5,32],[1,3,21],[2,7,52],[3,15,123],[6,20,146]].forEach((row,i) => {
         drops.append(make("b", "Reel " + (i + 1)), ...row.map(n => make("span", n + "×")));
       });
-      help.append(make("summary", "Paytable & bonus rules"), pays, panel.lastElementChild, drops);
+      help.append(make("summary", "Paytable & bonus rules"), pays, panel.lastElementChild, drops, routes);
       const heading = make("div", "", "fort-heading");
       heading.append(panel.firstElementChild, turbo, sound.button);
       panel.prepend(heading);
@@ -436,7 +458,7 @@ export function setupArcade(api) {
         button({ slots: "Spin", plinko: "Drop" }[game] || "Deal", "start");
         if (game === "slots") {
           buy.open = auto.open = false;
-          controls.append(make("small", "Virtual credits · 1¢ = 1 point"), auto, buy);
+          controls.append(auto, buy);
         }
       } else if (game === "poker") button("Draw", "draw");
       else {
@@ -493,7 +515,7 @@ export function setupArcade(api) {
             " pts · Net " +
             (result.returned - result.stake) +
             " pts"
-          : game === "slots" ? "Choose your bet per line." : "Choose your stake.";
+          : game === "slots" ? "Choose your points per line." : "Choose your stake.";
     }
     function run(action) {
       if (busy || (game !== "slots" && action === "start" && !stake.reportValidity())) return;
