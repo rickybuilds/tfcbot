@@ -33,7 +33,10 @@ async function queryServerPhase(serverKey,mapName,{anchorLogInstance,openedAt}={
       if(!text.endsWith("\n")||!text.includes("Log file started")||!text.includes("Started map"))return {phase:"unknown"};
       parts.push(text);
     }
-    return {phase:phaseFromLog(parts.join("\n"),mapName),logInstance:latest.name,anchorLogInstance:anchorName};
+    const history=parts.join("\n");
+    return {phase:phaseFromLog(history,mapName),logInstance:latest.name,anchorLogInstance:anchorName,
+      // A departed player could have completed the roster during downtime.
+      hadDisconnect:/\bdisconnected\b/i.test(history)};
   }finally{await sftp.end().catch(()=>{});}
 }
 module.exports={phaseFromLog,queryServerPhase};

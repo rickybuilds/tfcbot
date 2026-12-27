@@ -314,6 +314,30 @@ class PredictionsService {
     }catch{stats.failed++;this.logger.warn?.("[predictions] completed match scan unavailable; will retry");}
     return stats;
   }
+  async resumeJoiningMarket(id,closedAt) {
+    const m=this.store.market(id);
+    if(m.state!=="closed"||m.phase==="live"||m.live_at!=null)return;
+    const {serverKey,mapName}=m.snapshot;
+    const {anchorLogInstance}=JSON.parse(m.phase_evidence||"{}");
+    if(!anchorLogInstance)return;
+    const token=this.presence.beginQuery(serverKey);
+    const roster=await this.queryServerRoster(serverKey);
+    if(!roster.complete||!sameMap(roster.mapName,mapName)||!Array.isArray(roster.steamIds))return;
+    if(!this.presence.reconcile(serverKey,token,roster))return;
+    const players=[...m.snapshot.blueIds,...m.snapshot.redIds];
+    const links=m.snapshot.steamIdsByDiscordId;
+    if(players.some(player=>!links?.[player]?.some(normalizeSteamId)))return;
+    if(rosterPresence(players,links,new Set(roster.steamIds.map(normalizeSteamId))).allPresent)return;
+    const evidence=await this.queryServerPhase(serverKey,mapName,{anchorLogInstance,openedAt:m.opened_at});
+    if(evidence.phase!=="pregame"||evidence.hadDisconnect!==false||this.presence.state(serverKey).version!==token)return;
+    this.store.atomic(()=>{
+      const row=this.db.prepare("SELECT * FROM matches WHERE match_id=?").get(m.match_id);
+      if(row?.status!=="in_progress"||officialTermsMismatch(row,m.snapshot)||this.store.latest(m.match_id)?.id!==id)return;
+      this.db.prepare(`UPDATE prediction_markets SET state='open',phase='pregame',closed_at=NULL,closes_at=NULL
+        WHERE id=? AND state='closed' AND closed_at=? AND closes_at=? AND live_at IS NULL AND phase!='live'
+        AND observed_result IS NULL AND result IS NULL AND settlement_version=0`).run(id,closedAt,closedAt);
+    });
+  }
   async initialize() {
     this.recoveryPending=true;
     this.tick();
@@ -338,6 +362,9 @@ class PredictionsService {
     },1000);this.timer.unref?.();}
     try{
       this.store.assertAccounting();
+      await Promise.all(interrupted.map(id=>this.resumeJoiningMarket(id,now).catch(()=>{
+        this.logger.warn?.(`[predictions] could not verify pregame for market ${id}, betting remains closed`);
+      })));
       await this.retryPendingCards();
       this.queueSettlementReceipts();
       this.recoveryPending=false;

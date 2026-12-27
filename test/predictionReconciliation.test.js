@@ -44,6 +44,31 @@ for(const legacy of [false,true])test(`restart closes ${legacy?"previously resta
  assert.equal(s.store.account("spectator").balance,1400);
  assert.equal(s.store.assertAccounting(),true);
 });
+for(const scenario of ["joining","live","disconnect","unknown","full","live during check","terms changed"]){
+ test(`restart checks for pregame before resuming bets: ${scenario}`,async t=>{
+  const {s,db,m,bet,time,snapshot}=setup(t);bet();
+  s.onHldsEvent({type:"map",serverKey:"east",name:snapshot.mapName,logInstance:"L001.log"});
+  const full=s.queryServerRoster;
+  s.queryServerRoster=async()=>{
+   const roster=await full();
+   if(scenario!=="full")roster.steamIds.pop();
+   return roster;
+  };
+  s.queryServerPhase=async()=>{
+   if(scenario==="live during check")s.onHldsEvent({type:"prediction_live_start",serverKey:"east"});
+   if(scenario==="terms changed")db.prepare("UPDATE matches SET map_name='other'").run();
+   return {phase:["live","unknown"].includes(scenario)?scenario:"pregame",hadDisconnect:scenario==="disconnect"};
+  };
+  time(5000);await s.initialize();
+  assert.equal(s.store.account("spectator").balance,900);
+  if(scenario!=="joining"){assert.equal(s.store.market(m.id).state,"closed");return;}
+  assert.equal(s.store.market(m.id).state,"open");
+  assert.equal(s.store.market(m.id).closes_at,null);
+  bet(m,"second");
+  s.queryServerRoster=full;time(8000);await s.reconcileServer("east");
+  assert.equal(s.store.market(m.id).closes_at,128000);
+ });
+}
 test("restart preserves a verified future deadline and later completed-report settlement",async t=>{
  const {s,m,report,bet,ready,time}=setup(t);bet();ready();time(50000);await s.initialize();assert.equal(s.store.market(m.id).state,"countdown");assert.equal(s.store.market(m.id).closes_at,121000);
  time(121000);report();s.reconcileCompletedMatches();assert.equal(s.store.market(m.id).state,"settled");assert.equal(s.store.market(m.id).closes_at,121000);assert.equal(s.store.account("spectator").balance,1400);
