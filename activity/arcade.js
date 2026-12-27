@@ -101,19 +101,16 @@ async function showSlots(stage, result, animate, status, sound, fast) {
   banner.append(make("strong", "2FORT"));
   footer.className = "fort-readout";
   const defense = make("div", "", "sentry-log");
-  const payouts = make("div", "", "fort-payouts");
-  stage.append(banner, header, grid, footer, defense, payouts);
+  stage.append(banner, header, grid, footer, defense);
   const motion = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   let skip = false;
   async function show(index, spin) {
     const f = frames[index];
     const rows = f.rows || 3;
-    const wilds = f.wildReels || [];
+    const wilds = [...(f.wildReels || [])].sort((a,b) => a-b);
     grid.style.setProperty("--rows", rows);
     grid.classList.toggle("expanded", rows === 5);
     defense.replaceChildren();
-    payouts.replaceChildren();
-    payouts.scrollTop = 0;
     footer.dataset.win = "false";
     const metrics = f.spin
       ? [["Spin", f.spin], ["Ways", "3,125"], ["Boost", f.boost + "×"], ["Flags", f.meter + " / 3"]]
@@ -140,51 +137,49 @@ async function showSlots(stage, result, animate, status, sound, fast) {
     }
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 500 " + rows * 100);
-    let ways = 0;
-    const entries = [];
-    let selected = null;
-    function highlight(entry) {
-      selected = selected === entry ? null : entry;
-      for (const item of entries) {
-        item.button.setAttribute("aria-pressed", String(item === selected));
-        if (item.path) item.path.style.display = selected && item !== selected ? "none" : "";
-      }
-      const positions = new Set((selected ? [selected] : entries).flatMap(item => item.cells));
-      tiles.forEach((tile, pos) => tile.classList.toggle("hit", positions.has(pos)));
-    }
-    for (const { line, count, symbol, ways: matches, points, pay } of f.wins) {
-      const button = make("button");
-      const entry = { button, cells: [] };
-      entries.push(entry);
-      button.setAttribute("aria-pressed", "false");
-      button.onclick = () => highlight(entry);
-      button.append(
-        make("span", matches ? matches.toLocaleString() + (matches === 1 ? " way" : " ways") : "Line " + (line + 1)),
-        make("span", count + " × " + symbols[symbol] + (matches ? "" : " · " + pay + "×")),
-        make("strong", points.toLocaleString() + " pts")
-      );
-      payouts.append(button);
-      if (matches) {
-        ways += matches;
-        for (let pos = 0; pos < count * rows; pos++) {
-          if (f.grid[pos] === symbol) entry.cells.push(pos);
-        }
-        continue;
-      }
-      const path = document.createElementNS(svg.namespaceURI, "polyline");
-      path.setAttribute("points", paylines[line].slice(0, count).map((pos, col) => {
-        entry.cells.push(pos);
-        return [50 + col * 100, 50 + pos % rows * 100].join(",");
-      }).join(" "));
-      entry.path = path;
-      svg.append(path);
-    }
+    const ways = f.wins.reduce((sum, win) => sum + (win.ways || 0), 0);
+    const towers = [...grid.querySelectorAll(".spy-tower")];
+    const entries = f.wins.map(({ line, count, symbol, ways: matches, points }) => {
+      const label = matches
+        ? matches.toLocaleString() + (matches === 1 ? " way" : " ways")
+        : "Line " + (line + 1);
+      const cells = matches
+        ? f.grid.flatMap((id, pos) => pos < count * rows && id === symbol ? [pos] : [])
+        : paylines[line].slice(0, count);
+      return { label, cells, count, symbol, points, matches };
+    });
     grid.append(svg);
-    highlight(null);
     if (spin && !skip) {
       if (f.extra) sound.play("bonus");
-      else if (f.wins.length) sound.play("win");
+      else if (entries.length) sound.play("win");
+      for (const entry of entries) {
+        if (skip || !stage.offsetWidth || document.hidden) break;
+        const { cells, label, count, symbol, points, matches } = entry;
+        tiles.forEach((tile, pos) => tile.classList.toggle("hit", cells.includes(pos)));
+        towers.forEach((tower, i) => tower.classList.toggle("lit", wilds[i] < count));
+        if (!matches) {
+          const path = document.createElementNS(svg.namespaceURI, "polyline");
+          path.setAttribute("points", cells.map((pos, col) =>
+            [50 + col * 100, 50 + pos % rows * 100].join(",")).join(" "));
+          svg.replaceChildren(path);
+        }
+        const badge = make("div", "", "fort-line-win");
+        // Keep the prize clear of the middle of the illuminated path.
+        if (matches || cells[2] % rows !== 2) badge.classList.add("low");
+        const amount = "+" + points.toLocaleString() + " pts";
+        badge.append(make("span", label), make("strong", amount));
+        footer.textContent = [label, count + " × " + symbols[symbol], amount].join(" · ");
+        grid.classList.add("show-win");
+        grid.append(badge);
+        await new Promise(resolve => setTimeout(resolve, fast ? 450 : f.spin ? 700 : 950));
+        badge.remove();
+      }
     }
+    grid.classList.remove("show-win");
+    svg.remove();
+    towers.forEach(tower => tower.classList.remove("lit"));
+    const winners = new Set(entries.flatMap(entry => entry.cells));
+    tiles.forEach((tile, pos) => tile.classList.toggle("hit", winners.has(pos)));
     for (const round of f.defenses) {
       const log = make("div");
       defense.append(log);
@@ -254,7 +249,7 @@ async function showSlots(stage, result, animate, status, sound, fast) {
   if (motion) {
     const finish = make("button", "Show final result");
     finish.onclick = () => { skip = true; };
-    if (frames.length > 1) status.after(finish);
+    if (frames.length > 1 || frames[0].wins.length > 1) status.after(finish);
     try {
       for (let i = 0; i < frames.length; i++) {
         if (skip || !stage.offsetWidth) {

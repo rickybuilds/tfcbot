@@ -473,8 +473,8 @@ header small{text-transform:uppercase;letter-spacing:.12em;font:bold 10px/1.3 sy
 .sentry-log [data-hit=true]{color:#fff3a5}
 @media(prefers-reduced-motion:no-preference){
   .fort-drum[aria-hidden] .fort-tape{filter:blur(1px)}
-  .vault-grid .hit i{animation:fort-pop .55s ease-out 2}
-  .vault-grid polyline{stroke-dasharray:1000;animation:fort-trace .65s ease-out}
+  .vault-grid .hit i{animation:fort-pop .38s ease-out}
+  .vault-grid polyline{stroke-dasharray:1000;animation:fort-trace .32s ease-out}
   .fort-readout[data-win=true]{animation:fort-flare .6s ease-out}
   .sentry-log [data-hit=true]{animation:fort-pop .32s ease-out}
 }
@@ -555,8 +555,11 @@ header small{text-transform:uppercase;letter-spacing:.12em;font:bold 10px/1.3 sy
 .spy-tower span{font:900 2.5cqw system-ui;letter-spacing:.06em}
 .spy-tower i{width:100%;height:24%;filter:drop-shadow(0 0 1cqw #fff9)}
 @media(prefers-reduced-motion:no-preference){.spy-tower.deploy{animation:fort-expand .36s ease-out}}
-.fort-payouts{display:grid;gap:4px;width:100%;max-height:160px;overflow-y:auto}
-.fort-payouts:empty{display:none}
-.fort-payouts button{display:grid;grid-template-columns:1fr 1.7fr 1fr;align-items:center;min-height:36px;background:#142439;border:1px solid #38516f;text-align:left;font:600 12px system-ui;color:#d5e6ff;font-variant-numeric:tabular-nums}
-.fort-payouts button[aria-pressed=true]{border-color:#ffcf78;background:#453520}
-.fort-payouts strong{text-align:right;color:#ffda83}
+.vault-grid.show-win .solo-reel:not(.hit),.vault-grid.show-win .spy-tower:not(.lit){filter:brightness(.44)}
+.vault-grid.show-win .lit{box-shadow:inset 0 0 3cqw #a14dff, inset 0 0 0 2px #ffda83}
+.vault-grid.show-win svg{filter:drop-shadow(0 0 3px #ffb126);opacity:1;stroke-linecap:round}
+.fort-line-win{position:absolute;top:5%;left:50%;transform:translateX(-50%);pointer-events:none;display:flex;align-items:center;gap:2cqw;padding:1.2cqw 2.6cqw;border:1px solid #ffe2a1;border-radius:3cqw;background:linear-gradient(#342310fa,#100e16fa);box-shadow:0 3px 12px #000b,0 0 12px #ffb23466;white-space:nowrap;color:#ffda87;font:800 3cqw system-ui;text-transform:uppercase}
+.fort-line-win.low{top:auto;bottom:5%}
+.fort-line-win strong{color:#fff5c9;font:900 4.4cqw system-ui;text-shadow:0 0 9px #ffad30;text-transform:none}
+@media(prefers-reduced-motion:no-preference){.fort-line-win{animation:fort-prize .29s ease-out}}
+@keyframes fort-prize{from{opacity:0;transform:translate(-50%,20%) scale(.72)}70%{transform:translate(-50%,0) scale(1.07)}}
