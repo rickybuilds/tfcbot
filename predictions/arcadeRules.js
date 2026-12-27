@@ -6,9 +6,15 @@ const names = {
 };
 const symbols = ["Shells", "Medkit", "Armor", "Conc", "RPG", "Sentry", "Spy", "Flag"];
 // Each row pays for three, four or five consecutive reels from the left.
+const denominations = [1, 5, 10, 25, 50, 100, 200, 500, 1000];
+const bonusTiers = [
+  { name: "Standard", cost: 50, spins: 9, extraChance: 70, boost: 2, cap: 8 },
+  { name: "Super", cost: 100, spins: 11, extraChance: 17, boost: 6, cap: 12 },
+  { name: "Ultimate", cost: 250, spins: 14, extraChance: 28, boost: 16, cap: 22, defense: true },
+];
 const linePays = [
-  [4, 12, 35], [6, 18, 60], [10, 30, 100],
-  [15, 45, 175], [23, 75, 300], [40, 130, 550],
+  [4, 13, 35], [6, 20, 65], [11, 32, 105],
+  [16, 45, 180], [24, 80, 320], [42, 135, 575],
 ];
 // Row numbers converted to column-major cell positions.
 const paylines = [
@@ -73,4 +79,4 @@ function quote(round, direction) {
     ? Math.min(25 * round.stake, Math.floor((round.value * 12) / wins))
     : 0;
 }
-module.exports = { paylines, names, symbols, linePays, scoreLine, bins, hands, pokerHand, quote };
+module.exports = { denominations, bonusTiers, paylines, names, symbols, linePays, scoreLine, bins, hands, pokerHand, quote };

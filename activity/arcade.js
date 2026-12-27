@@ -2,7 +2,7 @@ import { equipment } from "./equipment";
 import {
   names,
   symbols,
-  linePays,
+  linePays, denominations, bonusTiers,
   paylines,
   bins,
   hands,
@@ -16,9 +16,9 @@ function make(tag, text = "", className = "") {
   return node;
 }
 const rules = {
-  slots: "Each line pays its best run from the left. Spy is wild. Flags only count toward bonuses. The stake splits equally across lines, with one rounding down at the end. Arrows show each added line. " +
-    "3 / 4 / 5+ flags anywhere start 5 / 8 / 12 free spins at 2×. Each bonus Spy adds 1× from the next spin (max 8×). Two or more bonus flags add two spins (15 total max). " +
-    "Every three flags during free spins launch Sentry Defense. Each shot has a 30% hit chance. Hits level up the sentry and restore both attempts. Two consecutive misses or level 3 ends defense. Levels 0–3 pay 5× / 8× / 15× / 50× total stake, independent of the line multiplier. Spare flags carry until free spins end.",
+  slots: "Each line pays its best run from the left. Spy is wild. Flags only count toward bonuses. Each win multiplies your bet per line. Theoretical RTP is 96.62% for regular spins and about 96.5% for each bonus tier. Arrows show each added line. " +
+    "3 / 4 / 5+ flags anywhere start 5 / 8 / 12 free spins at 2×. Each bonus Spy adds 1× from the next spin (max 8× for regular spins, tier cap for purchases). Two or more bonus flags add two spins (15 total max). " +
+    "Every three flags during free spins launch Sentry Defense. Each shot has a 30% hit chance. Hits level up the sentry and restore both attempts. Two consecutive misses or level 3 ends defense. Levels 0–3 pay 5× / 8× / 15× / 50× the regular spin cost, independent of the line multiplier. Spare flags carry until free spins end.",
   plinko: "Eight even left/right bounces. Returns round down to whole points.",
   highlow:
     "Ace high. Each card comes from a fresh deck. Ties push. Collect after a win or keep going to 25×. Returns round down each step.",
@@ -68,7 +68,7 @@ async function showSlots(stage, result, animate, status) {
   async function show(index, spin) {
     const f = frames[index];
     defense.replaceChildren();
-    header.textContent = index ? "FREE SPIN " + index + "  ·  " + f.boost + "×  ·  FLAGS " + f.meter + "/3"
+    header.textContent = f.spin ? "FREE SPIN " + f.spin + "  ·  " + f.boost + "×  ·  FLAGS " + f.meter + "/3"
       : "TEAM FORTRESS CLASSIC   •   1.6";
     footer.textContent = spin ? "Spinning…" : "";
     grid.replaceChildren();
@@ -104,7 +104,7 @@ async function showSlots(stage, result, animate, status) {
         if (spin && !skip) await new Promise(resolve => setTimeout(resolve, 500));
       }
     }
-    const bank = Math.floor(result.stake * f.units / result.lines);
+    const bank = result.perLine * f.units;
     footer.textContent = [f.extra && "+" + f.extra + " free spins", f.award && "Defense +" + f.award + "×",
       f.wins.length + " hits", bank + " pts total"].filter(Boolean).join(" · ");
     if (spin) status.textContent = f.remaining ? f.remaining + " free spins remaining" : "Settling…";
@@ -129,7 +129,7 @@ async function showSlots(stage, result, animate, status) {
   if (frames.length > 1) {
     const review = make("select");
     review.setAttribute("aria-label", "Review bonus spins");
-    frames.forEach((f, i) => review.add(new Option((i ? "Free spin " + i : "Trigger") +
+    frames.forEach((f, i) => review.add(new Option((f.spin ? "Free spin " + f.spin : "Trigger") +
       " · " + f.boost + "×" + (f.award ? " · Defense +" + f.award + "×" : ""), i)));
     review.selectedIndex = frames.length - 1;
     review.onchange = () => show(review.selectedIndex, false);
@@ -190,13 +190,91 @@ export function setupArcade(api) {
     const label = make("label", "Stake (pts)");
     label.append(stake);
     const lines = make("select");
+    const perLine = make("select");
+    const total = make("output");
+    const buy = make("details", "", "bonus-buy");
+    const tierSelect = make("select");
+    const auto = make("details", "", "bonus-buy");
+    const stop = make("button");
+    stop.hidden = true;
+    let series = null;
+    function stopAuto() {
+      series = null;
+      stop.hidden = true;
+      if (!busy) controls.inert = false;
+    }
+    const spinCost = () => Number(lines.value) * Number(perLine.value);
+    const selectedTier = () => bonusTiers[tierSelect.selectedIndex];
     const lineLabel = make("label", "Lines");
     if (game === "slots") {
       paylines.forEach((path, i) => lines.add(new Option((i + 1) + " · " +
         path.map(pos => ["↑", "–", "↓"][pos % 3]).join(""), i + 1)));
       lines.value = "27";
       lineLabel.append(lines);
-      label.firstChild.data = "Total stake (pts)";
+      label.replaceChildren("Bet per line", perLine);
+      for (const cents of denominations) {
+        const amount = cents < 100 ? cents + "¢" : "$" + cents / 100;
+        perLine.add(new Option(amount + " · " + cents + " pts", cents));
+      }
+      const description = make("p");
+      const confirm = make("button");
+      const count = make("select");
+      const startAuto = make("button");
+      tierSelect.setAttribute("aria-label", "Bonus tier");
+      count.setAttribute("aria-label", "Autospin count");
+      for (const n of [10, 25, 50]) count.add(new Option(n + " spins", n));
+      for (const tier of bonusTiers)
+        tierSelect.add(new Option(tier.name + " · " + tier.cost + "×", tier.name));
+      function updatePrices() {
+        const cost = spinCost();
+        const tier = selectedTier();
+        total.textContent = "Total " + cost.toLocaleString() + " pts";
+        description.textContent = tier.spins + " free spins starting at " + tier.boost +
+          "× (max " + tier.cap + "×). " + tier.extraChance + "% chance of one extra spin. " +
+          (tier.defense ? "Guaranteed Sentry Defense on spin one. " : "") +
+          "Uses your selected lines and bet per line.";
+        confirm.textContent = "Buy " + tier.name + " · " + (cost * tier.cost).toLocaleString() + " pts";
+        startAuto.textContent = "Start " + count.value + " spins · " +
+          (cost * Number(count.value)).toLocaleString() + " pts total";
+      }
+      lines.onchange = perLine.onchange = () => {
+        buy.open = auto.open = false;
+        updatePrices();
+      };
+      tierSelect.onchange = count.onchange = updatePrices;
+      confirm.onclick = () => run("buy");
+      buy.append(make("summary", "Buy bonus · 50× / 100× / 250×"), tierSelect, description, confirm);
+      auto.append(make("summary", "Autospin"), count,
+        make("p", "Regular spins only. Stop after the current spin and its bonuses."), startAuto);
+      updatePrices();
+      stop.onclick = stopAuto;
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) stopAuto();
+      });
+      window.addEventListener("offline", stopAuto);
+      window.addEventListener("pagehide", stopAuto);
+      startAuto.onclick = async () => {
+        if (busy || series || request) return;
+        const session = series = {};
+        const size = Number(count.value);
+        const cost = spinCost();
+        stop.hidden = false;
+        try {
+          for (let i = 1; i <= size; i++) {
+            if (session !== series || panel.hidden || document.hidden || !navigator.onLine) break;
+            stop.textContent = "Stop autospin · " + i + " / " + size;
+            const balance = await run("start");
+            if (session !== series || balance == null || i === size) break;
+            if (balance < cost) {
+              status.textContent += " · Autospin stopped. Insufficient points.";
+              break;
+            }
+            await new Promise(resolve => setTimeout(resolve, 900));
+          }
+        } finally {
+          if (session === series) stopAuto();
+        }
+      };
     }
     panel.append(
       make("h2", name),
@@ -213,6 +291,7 @@ export function setupArcade(api) {
         pays.append(make("b", symbols[i]), ...row.map(n => make("span", n + "×")));
       });
       help.append(make("summary", "Paytable & bonus rules"), pays, panel.lastElementChild);
+      controls.before(stop);
       panel.append(help);
     }
     el("casino-history").before(panel);
@@ -232,8 +311,12 @@ export function setupArcade(api) {
       hold = Array(5).fill(false);
       if (!round) {
         controls.append(label);
-        if (game === "slots") controls.append(lineLabel);
+        if (game === "slots") controls.append(lineLabel, total);
         button({ slots: "Spin", plinko: "Drop" }[game] || "Deal", "start");
+        if (game === "slots") {
+          buy.open = auto.open = false;
+          controls.append(make("small", "Virtual credits · 1¢ = 1 point"), auto, buy);
+        }
       } else if (game === "poker") button("Draw", "draw");
       else {
         if (round.won) button("Collect " + round.value, "collect");
@@ -289,19 +372,23 @@ export function setupArcade(api) {
             " pts · Net " +
             (result.returned - result.stake) +
             " pts"
-          : "Choose your stake.";
+          : game === "slots" ? "Choose your bet per line." : "Choose your stake.";
     }
     function run(action) {
-      if (busy || (action === "start" && !stake.reportValidity())) return;
+      if (busy || (game !== "slots" && action === "start" && !stake.reportValidity())) return;
       request = {
         id: crypto.randomUUID(),
         action,
         version: round?.version,
-        stake: round?.stake ?? stake.valueAsNumber,
-        ...(game === "slots" ? { lines: Number(lines.value) } : {}),
+        ...(game === "slots" ? {
+          lines: Number(lines.value),
+          perLine: Number(perLine.value),
+          tier: action === "buy" ? selectedTier().name : undefined,
+          stake: spinCost() * (action === "buy" ? selectedTier().cost : 1),
+        } : { stake: round?.stake ?? stake.valueAsNumber }),
         hold: [...hold],
       };
-      void load();
+      return load();
     }
     async function load() {
       if (busy) return;
@@ -317,17 +404,19 @@ export function setupArcade(api) {
         await render(last, !!data.result);
         if (!panel.hidden)
           el("balance").textContent = data.balance.toLocaleString();
+        return data.balance;
       } catch (error) {
         status.textContent = error.message;
         if (error.status === 400) request = undefined;
         controls.replaceChildren();
         button(request ? "Retry" : "Reload");
       } finally {
-        controls.inert = stage.inert = false;
+        controls.inert = Boolean(series);
+        stage.inert = false;
         busy = false;
       }
     }
-    panels.set(game, { panel, stake, load });
+    panels.set(game, { panel, stake, load, stopAuto });
   }
   return {
     limit(max) {
@@ -337,7 +426,8 @@ export function setupArcade(api) {
       }
     },
     select(game) {
-      for (const [name, { panel, load }] of panels) {
+      for (const [name, { panel, load, stopAuto }] of panels) {
+        stopAuto();
         panel.hidden = game !== name;
         if (!panel.hidden) void load();
       }

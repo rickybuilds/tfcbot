@@ -12,7 +12,7 @@ function table(t,game,sequence=[]){
  t.after(()=>db.close());
  const store=new PredictionStore(db);
  const games=new PointGames(store,{randomInt:()=>sequence.shift()??0});
- const act=(id,body={action:'start',stake:10})=>play(games,game,'a',body,{operationKey:String(id),actorId:'a',now:id});
+ const act=(id,body=game==='slots'?{action:'start',stake:10,lines:10,perLine:1}:{action:'start',stake:10})=>play(games,game,'a',body,{operationKey:String(id),actorId:'a',now:id});
  return {store,act};
 }
 for(const [game,returned] of [['slots',350],['plinko',100]]){
@@ -69,7 +69,7 @@ test('slots cover every path and reject invalid or conflicting line counts', t =
   assert.equal(new Set(paylines.map(String)).size, 27);
   assert.ok(paylines.every(path => path.length === 5 && path.every((pos,i) => Math.floor(pos/3) === i)));
   const {act} = table(t, 'slots');
-  const spin = lines => act(1, {action:'start', stake:10, lines});
+  const spin = lines => act(1, {action:'start', stake:10, perLine:10, lines});
   for (const invalid of [0, 28, 1.5, null, '3']) assert.throws(() => spin(invalid), /lines/);
   assert.equal(spin(1).returned, 350);
   assert.throws(() => spin(2), /conflict/);
@@ -80,9 +80,9 @@ test('slots score the best left-to-right run, including wilds', () => {
   const score = grid => scoreLine(grid, [0,1,2,3,4]);
   assert.equal(score([7,1,1,1,1]), null);
   assert.equal(score([0,6,0,1,0]).pay, 4);
-  assert.equal(score([0,6,0,0,7]).pay, 12);
-  assert.equal(score([6,6,6,0,0]).pay, 40);
-  assert.equal(score([5,6,5,6,5]).pay, 550);
+  assert.equal(score([0,6,0,0,7]).pay, 13);
+  assert.equal(score([6,6,6,0,0]).pay, 42);
+  assert.equal(score([5,6,5,6,5]).pay, 575);
 });
 
 test('free spins retrigger, carry flags and resume after Sentry Defense', t => {
@@ -91,7 +91,7 @@ test('free spins retrigger, carry flags and resume after Sentry Defense', t => {
     ...grid(99,99,99), ...grid(99,95,99), ...grid(99),
     99,0,99,0,99,0,
   ]);
-  const body = {action:'start', stake:10, lines:1};
+  const body = {action:'start', stake:10, perLine:10, lines:1};
   const result = act(1, body);
   assert.equal(result.frames.length, 8);
   assert.equal(result.frames[1].extra, 2);
@@ -108,5 +108,134 @@ test('multiple defenses stack even on the final free spin', () => {
   assert.equal(result.frames.length, 16);
   assert.equal(result.frames.at(-1).remaining, 0);
   assert.equal(result.frames.at(-1).defenses.length, 5);
-  assert.equal(result.multiplier, 15 * 5 * 5);
+  assert.equal(result.units / result.lines, 15 * 5 * 5);
+});
+
+test('every denomination pays precisely across all lines', t => {
+  const {act} = table(t,'slots');
+  const {denominations} = require('../predictions/arcadeRules');
+  for (const perLine of denominations) {
+    const stake = perLine * 27;
+    const result = act(perLine, { action:'start', lines:27, perLine, stake });
+    assert.equal(result.returned, 35 * stake);
+  }
+  for(const [perLine,stake] of [[25,1],[3,81],[0,0],['25',675]]) {
+    assert.throws(() => act(2000,{action:'start',lines:27,perLine,stake}), /bet per line/);
+  }
+});
+
+test('bonus purchase validates price, funds and pause, then settles once', t => {
+  const {act,store}=table(t,'slots');
+  const body={action:'buy',tier:'Standard',lines:12,perLine:25,stake:15000};
+  assert.throws(()=>act(1,{...body,tier:'Fake'}),/tier/);
+  assert.throws(()=>act(1,{...body,tier:'Ultimate'}),/total stake/);
+  assert.throws(()=>act(1,{...body,stake:1}),/total stake/);
+  assert.throws(()=>act(1,body),/Insufficient/);
+  store.change('a',14000,{operationKey:'seed',actorId:'a',now:1},{kind:'grant',entryKey:'seed'});
+  store.setMetadata('paused','1');
+  assert.throws(()=>act(1,body),/paused/);
+  store.setMetadata('paused','0');
+  const result=act(1,body);
+  assert.equal(result.frames.length,10);
+  assert.equal(result.frames[0].boost,2);
+  assert.equal(result.returned,10 * 35 * 2 * 25 * 12);
+  assert.deepEqual(act(1,body),result);
+  assert.equal(store.account('a').balance,result.returned);
+});
+
+test('bought bonuses include defenses and cap at 15 spins', () => {
+  const {spinSlots}=require('../predictions/slots');
+  const result=spinSlots(()=>99,27,bonusTiers[0]);
+  assert.equal(result.frames.length,15);
+  assert.equal(result.frames.at(-1).remaining,0);
+  assert.equal(result.frames[0].defenses.length,5);
+  let first=true;
+  assert.equal(spinSlots(()=>{if(first){first=false;return 70;}return 0;},27,bonusTiers[0]).frames.length,9);
+});
+
+test('theoretical returns include retriggers, wild boosts and defenses', () => {
+  const {regular,buy}=theoreticalRtp();
+  assert.equal((regular*100).toFixed(2),'96.62');
+  for(const rtp of buy) assert.ok(rtp>=0.96 && rtp<=0.97, String(rtp));
+});
+
+const {scoreLine,bonusTiers}=require('../predictions/arcadeRules');
+const {stops}=require('../predictions/slots');
+function theoreticalRtp() {
+  // All lines have the same marginal distribution. Enumerate one line.
+  const probs=stops.map((end,i)=>(end-(stops[i-1]||0))/100);
+  const line=[0,1,2,3,4];
+  function expected(grid) {
+    if(grid.length===5) return scoreLine(grid,line)?.pay||0;
+    return probs.reduce((sum,p,i)=>sum+p*expected([...grid,i]),0);
+  }
+  const base=expected([]);
+  // Joint distribution of flag and spy counts on a board.
+  let counts=new Map([[0,1]]);
+  for(let n=0;n<15;n++){
+    const next=new Map();
+    for(const [key,p] of counts){
+      for(const [delta,q] of [[0,1-probs[6]-probs[7]],[1,probs[6]],[16,probs[7]]]){
+        next.set(key+delta,(next.get(key+delta)||0)+p*q);
+      }
+    }
+    counts=next;
+  }
+  const advance=1-0.7**2;
+  const defense=5+3*advance+7*advance**2+35*advance**3;
+  let cap=8;
+  const cache=new Map();
+  function bonus(played,left,meter,boost){
+    if(!left)return 0;
+    const id=[played,left,meter,boost].join();
+    if(cache.has(id))return cache.get(id);
+    let value=base*boost;
+    for(const [key,p] of counts){
+      const flags=key>>4, spies=key%16;
+      const next=Math.min(14-played,left-1+(flags>=2?2:0));
+      value+=p*(Math.floor((meter+flags)/3)*defense+
+        bonus(played+1,next,(meter+flags)%3,Math.min(cap,boost+spies)));
+    }
+    cache.set(id,value);
+    return value;
+  }
+  let total=base;
+  for(const [key,p] of counts){
+    const flags=key>>4;
+    if(flags>=3)total+=p*bonus(0,flags===3?5:flags===4?8:12,0,2);
+  }
+  const buy=bonusTiers.map(tier=>{
+    const {spins,extraChance,boost,cost}=tier;
+    cap=tier.cap;
+    cache.clear();
+    const mean=(1-extraChance/100)*bonus(0,spins,0,boost)+extraChance/100*bonus(0,spins+1,0,boost);
+    return (mean+(tier.defense?defense:0))/cost;
+  });
+  return {regular:total,buy};
+}
+
+test('tier costs scale with the selected lines and denomination, including maximum bets', t => {
+  for (const [i,tier] of bonusTiers.entries()) {
+    const {act,store}=table(t,'slots',[99]);
+    const stake=27*1000*[50,100,250][i];
+    store.change('a',stake-1000,{operationKey:'seed',actorId:'a',now:1},{kind:'grant',entryKey:'seed'});
+    const body={action:'buy',tier:tier.name,lines:27,perLine:1000,stake};
+    const result=act(1,body);
+    assert.equal(result.frames.length,tier.spins);
+    assert.equal(result.frames[0].boost,tier.boost);
+    assert.equal(result.frames[0].defenses.length,i===2?1:0);
+    assert.equal(result.returned,27000*(35*tier.boost*tier.spins+(i===2?50:0)));
+    assert.equal(store.account('a').balance,result.returned);
+    assert.throws(()=>act(1,{...body,tier:'different'}),/conflict/);
+  }
+});
+
+test('each tier caps spy boosts and grants its extra spin at the configured threshold',()=>{
+  const {spinSlots}=require('../predictions/slots');
+  for(const tier of bonusTiers){
+    let first=true;
+    const result=spinSlots(()=>{if(first){first=false;return tier.extraChance-1;}return 95;},1,tier);
+    assert.equal(result.frames.length,tier.spins+1);
+    assert.equal(result.frames[1].boost,tier.cap);
+  }
 });

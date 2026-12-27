@@ -1,5 +1,6 @@
 const { spinSlots } = require("./slots");
 const {
+  denominations, bonusTiers, paylines,
   bins,
   hands,
   pokerHand,
@@ -23,7 +24,7 @@ function play(games, game, user, body, ctx) {
   const { action, version, hold } = body;
   return store.operation(
     ctx,
-    JSON.stringify([game, user, action, version, hold, body.stake, ...(game === "slots" && body.lines !== undefined ? [body.lines] : [])]),
+    JSON.stringify([game, user, action, version, hold, body.stake, ...(game === "slots" ? [body.lines, body.perLine, body.tier] : [])]),
     () => {
       const round = current(store, game, user);
       function save(state) {
@@ -31,23 +32,34 @@ function play(games, game, user, body, ctx) {
         store.setMetadata(key(game, user), JSON.stringify(next));
         return next;
       }
-      if (action === "start" && !round) {
+      const bought = game === "slots" && action === "buy";
+      if ((action === "start" || bought) && !round) {
         const stake = body.stake;
+        if (game === "slots") {
+          const { lines, perLine } = body;
+          const tier = bought ? bonusTiers.find(t => t.name === body.tier) : null;
+          if (bought && !tier) throw Error("Choose a bonus tier.");
+          if (!Number.isInteger(lines) || lines < 1 || lines > paylines.length)
+            throw Error("Choose 1 to 27 lines.");
+          if (!denominations.includes(perLine) ||
+              stake !== lines * perLine * (tier?.cost ?? 1))
+            throw Error("Check the bet per line and total stake.");
+          games.checkPause();
+          const result = spinSlots(random, lines, tier);
+          const returned = result.units * perLine;
+          games.play(user, stake, returned, ctx, game, {
+            lines, perLine, bought, tier: tier?.name, outcome: result.outcome,
+          });
+          return { ...result, bought, perLine, stake, returned, multiplier: returned / stake };
+        }
         games.stake(stake);
         games.checkPause();
-        if (game === "slots" || game === "plinko") {
-          let result;
-          if (game === "slots") {
-            result = spinSlots(random, body.lines);
-          } else {
-            const path = Array.from({ length: 8 }, () => random(2));
-            const multiplier = bins[path.reduce((a, b) => a + b, 0)];
-            result = { path, multiplier, outcome: multiplier + "×" };
-          }
-          const returned = game === "slots"
-            ? Math.floor(stake * result.units / result.lines)
-            : Math.floor(stake * result.multiplier);
-          games.play(user, stake, returned, ctx, game, game === "slots" ? { lines: result.lines, outcome: result.outcome } : result);
+        if (game === "plinko") {
+          const path = Array.from({ length: 8 }, () => random(2));
+          const multiplier = bins[path.reduce((a, b) => a + b, 0)];
+          const result = { path, multiplier, outcome: multiplier + "×" };
+          const returned = Math.floor(stake * multiplier);
+          games.play(user, stake, returned, ctx, game, result);
           return { ...result, stake, returned };
         }
         store.change(user, -stake, ctx, {

@@ -18,13 +18,20 @@ function sentryDefense(random) {
   return { shots, award: [5, 8, 15, 50][level] };
 }
 
-function spinSlots(random, lines = 27) {
+function spinSlots(random, lines = 27, tier = null) {
   if (!Number.isInteger(lines) || lines < 1 || lines > paylines.length)
     throw Error("Choose 1 to 27 lines.");
+  const bought = Boolean(tier);
   const frames = [];
   let remaining = 0, boost = 1, meter = 0, units = 0, capture = 0, hits = 0;
+  if (bought) {
+    remaining = tier.spins + Number(random(100) < tier.extraChance);
+    boost = tier.boost;
+    if (tier.defense) meter = 3; // Guaranteed defense, separate from collected flags.
+  }
   do {
-    const free = frames.length > 0;
+    const free = bought || frames.length > 0;
+    const spin = frames.length + Number(bought);
     if (free) remaining--;
     const grid = Array.from({ length: 15 }, () => {
       const roll = random(100);
@@ -51,15 +58,15 @@ function spinSlots(random, lines = 27) {
       }
       capture += award;
       units += award * lines;
-      if (flags >= 2) extra = Math.min(2, 15 - frames.length - remaining);
+      if (flags >= 2) extra = Math.min(2, 15 - spin - remaining);
     } else if (flags >= 3) extra = flags === 3 ? 5 : flags === 4 ? 8 : 12;
     remaining += extra;
-    frames.push({ grid, wins, boost, meter, remaining, extra, award, defenses, units });
-    boost = free ? Math.min(8, boost + grid.filter(s => s === WILD).length) : 2;
+    frames.push({ spin, grid, wins, boost, meter, remaining, extra, award, defenses, units });
+    boost = free ? Math.min(tier?.cap ?? 8, boost + grid.filter(s => s === WILD).length) : 2;
   } while (remaining);
-  const outcome = hits + " hits · " + lines + " lines" +
-    (frames.length > 1 ? " · " + (frames.length - 1) + " free spins" : "") +
+  const outcome = (bought ? tier.name + " · " : "") + hits + " hits · " + lines + " lines" +
+    (frames.length > 1 ? " · " + frames.at(-1).spin + " free spins" : "") +
     (capture ? " · Capture " + capture + "×" : "");
-  return { frames, lines, units, multiplier: units / lines, outcome };
+  return { frames, lines, units, outcome };
 }
-module.exports = { spinSlots };
+module.exports = { spinSlots, stops };

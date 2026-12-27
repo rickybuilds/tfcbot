@@ -473,3 +473,7 @@ header small{text-transform:uppercase;letter-spacing:.12em;font:bold 10px/1.3 sy
 .sentry-log:empty{display:none}
 .fort-pays{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:12px 0;font-size:13px}
 #slots select{display:block;background:#111b30;color:#ffda83;border:1px solid #997843;border-radius:8px;padding:8px;min-height:42px;font:inherit}
+#slots output{padding:12px 4px;color:#ffda83;font-weight:700}
+#slots .casino-controls small,#slots .bonus-buy{flex-basis:100%}
+#slots .bonus-buy{background:#17222b;border:1px solid #977d52;border-radius:8px;padding:12px}
+#slots summary{cursor:pointer;color:#ffda83}
