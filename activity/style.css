@@ -461,7 +461,8 @@ header small{text-transform:uppercase;letter-spacing:.12em;font:bold 10px/1.3 sy
 .fort-banner strong{font:italic 1000 9cqw/.95 Impact,system-ui;letter-spacing:.04em;color:#ffe9aa;-webkit-text-stroke:.25cqw #371d0c;text-shadow:0 .55cqw #ce7632,0 1cqw #1b1617,0 0 2cqw #000}
 .vault-grid{position:relative;display:grid;grid-template:100%/repeat(5,20%);width:min(100%,560px);aspect-ratio:5/3;container-type:inline-size;background:#070d13;box-shadow:0 0 0 2px #545956,0 4px 12px #0009}
 .fort-drum{overflow:hidden;position:relative}
-.fort-tape{height:100%;display:flex;flex-direction:column;align-items:center}
+/* Extra symbols on a spinning strip must not size the three-row window. */
+.fort-tape{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center}
 .vault-grid .solo-reel{flex:0 0 32%;width:96%;margin:2% 0;max-width:none;border-radius:1cqw;background:radial-gradient(ellipse at 50% 20%,#475861,#182128 80%);border:1px solid #566068;box-shadow:inset 0 -3px #090e22,inset 0 1px #ffffff30;color:#f3dfb1}
 .vault-grid .solo-reel:after{content:"";position:absolute;inset:0;background:linear-gradient(155deg,#fff2,transparent 40%,#0001 41%,transparent 70%)}
 .vault-grid i{display:block;width:84%;height:78%;background:center/contain no-repeat;filter:drop-shadow(1px 3px 2px #0009)}
