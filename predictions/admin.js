@@ -48,10 +48,26 @@ function signature(service,p) {
   return JSON.stringify(m?[m.id,m.revision,m.state,m.settlement_version,m.observed_result,m.result,m.deletion_authorized,m.closes_at,officialIfAvailable(service,p.target)]:null);
 }
 function officialIfAvailable(service,id) {return service.db.prepare("SELECT 1 FROM sqlite_master WHERE name='matches'").get()?official(service,id):null;}
+function reopenCandidate(service,target) {
+  if(!target)throw new Error("Use !pred reopen <matchId>");
+  if(!service.config.predictionsEnabled||service.recoveryPending||service.store.metadata("paused")==="1")
+    throw new Error("Predictions must be enabled and running to reopen a match.");
+  const m=service.store.latest(target);
+  if(!m||m.state!=="closed"||m.settlement_version||m.result||m.observed_result||m.live_at!=null||m.phase==="live")
+    throw new Error("Predictions can only reopen for a closed, unplayed match.");
+  const row=service.db.prepare("SELECT * FROM matches WHERE match_id=?").get(m.match_id);
+  if(row?.status!=="in_progress"||officialTermsMismatch(row,m.snapshot))
+    throw new Error("Predictions require an unfinished match with unchanged teams, map and server.");
+  return m;
+}
 function parse(service,args) {
   const [action,target,third,...rest]=args;
+  if(action==="reopen"){
+    reopenCandidate(service,target);
+    return {action,target,reason:"Owner requested a new pregame betting window"};
+  }
   if(action==="resolvebulk")return parseBulk(service,args);
-  if(!["void","settle","correct","adjust","pause","resume","retain"].includes(action))throw new Error("Use !pred house/unresolved/status/audit/void/settle/correct/resolvebulk/adjust/pause/resume/retain");
+  if(!["void","settle","correct","adjust","pause","resume","retain"].includes(action))throw new Error("Use !pred house/unresolved/status/audit/reopen/void/settle/correct/resolvebulk/adjust/pause/resume/retain");
   const p={action,target};
   if(action==="adjust"){
     p.target=String(target||"").replace(/^<@!?(\d+)>$/,"$1");
@@ -161,7 +177,7 @@ async function handleAdminCommand(service,message,args=[]) {
       if(content.length>1900)payload.files=[{attachment:Buffer.from(content),name:"prediction-bulk-review.txt"}];
       await sendPrivate(message,payload);return;
     }
-    let recovery="";
+    let recovery=preview.action==="reopen"?"\nExisting bets stay in place. After a pregame check, betting reopens for two minutes if all eight are present, or waits for all eight to start the timer.":"";
     if(preview.action==="settle"){
       const {m,mapChange,teamChange}=reviewedSettlement(service,preview),bets=service.store.bets(m.id).filter(b=>b.status==="active"),pot=bets.reduce((n,b)=>n+BigInt(b.stake),0n);
       recovery=`\nFrozen reason: ${m.reason||"unspecified"}.${mapChange?`\nOwner accepts map change: ${mapChange.predictionMap} → ${mapChange.officialMap}. Original prediction record is retained.`:""}${teamChange?`\nOwner accepts official roster: Blue ${teamChange.blue.join(', ')}; Red ${teamChange.red.join(', ')}. Payout uses the frozen teams and bets.`:""}\n${bets.length} active bets; ${pot.toLocaleString("en-US")} points locked; revision ${m.revision}.\nOriginal betting deadline: ${m.closes_at==null?"not recorded":`<t:${Math.floor(m.closes_at/1000)}:F>`}.\nBy confirming, you accept the frozen bets despite the unverified closing window and authorize the normal payout. Bets stay closed; ELO is unchanged.`;
@@ -174,10 +190,31 @@ async function confirm(service,i,token) {
   const row=service.db.prepare("SELECT metadata FROM prediction_transactions WHERE kind='preview' AND json_extract(metadata,'$.token')=?").get(token);
   if(!row)throw new Error("Invalid confirmation");
   const p=JSON.parse(row.metadata);if(p.ownerId!==String(i.user.id))throw new Error("Invalid confirmation owner");
+  let pregame;
+  if(p.action==="reopen"){
+    if(service.clock()>=p.expiresAt)throw new Error("Confirmation expired; request a new preview");
+    const m=reopenCandidate(service,p.target);
+    if(signature(service,p)!==p.signature)throw new Error("State changed; request a new preview");
+    await i.deferReply?.({flags:64});
+    try{pregame=await service.checkPregame(m);}catch{pregame=null;}
+    if(!pregame)throw new Error("Predictions stayed closed. Could not verify pregame from the server log and roster.");
+  }
   const ctx={operationKey:`confirmation:${token}`,actorId:String(i.user.id),reason:p.reason,now:service.clock()};
   const result=service.store.operation(ctx,`owner:${token}`,()=>{
     if(ctx.now>=p.expiresAt)throw new Error("Confirmation expired; request a new preview");
     if(signature(service,p)!==p.signature)throw new Error("State changed; request a new preview");
+    if(p.action==="reopen"){
+      const m=reopenCandidate(service,p.target);
+      if(service.presence.state(m.snapshot.serverKey).version!==pregame.token)
+        throw new Error("State changed; request a new preview");
+      service.store.assertAccounting();
+      service.db.prepare("UPDATE prediction_markets SET state='open',phase='pregame',closed_at=NULL,closes_at=NULL,reason=NULL WHERE id=?").run(m.id);
+      if(pregame.allPresent)service.store.startCountdown(m.id,ctx.now);
+      service.store.entry(ctx,{kind:"owner_reopen",entryKey:"reopen",marketId:m.id,
+        metadata:{originalDeadline:m.closes_at,closedAt:m.closed_at,allPresent:pregame.allPresent}});
+      service.store.setMetadata("card_refresh:"+m.id,randomUUID());
+      return {content:`Predictions reopened for ${m.match_id}. Existing bets preserved. ${pregame.allPresent?"Two-minute countdown started.":"Waiting for all eight players."}`};
+    }
     if(p.action==="resolvebulk"){
       for(const [index,item] of p.items.entries()){
         const inner={...ctx,operationKey:`${ctx.operationKey}:action:${index}`};

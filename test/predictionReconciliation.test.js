@@ -120,3 +120,38 @@ test("an early committed report remains reviewed after callback failure and bloc
  time(60000);assert.throws(()=>bet(m,"late-winner"),/closed/i);assert.throws(()=>s.store.cancelBet({marketRef:{marketId:m.id,revision:1},discordId:"spectator",context:s.context("cancel","spectator")}),/closed/i);assert.equal(s.store.account("late-winner"),undefined);assert.equal(s.store.account("spectator").balance,900);
  s.observeOfficialResult=observe;time(125000);s.reconcileCompletedMatches();assert.equal(s.store.market(m.id).state,"review_required");assert.match(s.store.market(m.id).reason,/before betting deadline/);assert.equal(s.store.market(m.id).settlement_version,0);
 });
+for(const scenario of ["joining","full","live","unknown","completed","settled","nonowner","changed during check"]){
+ test("owner reopen: "+scenario,async t=>{
+  const {s,db,m,bet,snapshot,time}=setup(t);
+  bet();
+  s.onHldsEvent({type:"map",serverKey:"east",name:snapshot.mapName,logInstance:"L001.log"});
+  s.store.startCountdown(m.id,1000);time(130000);s.tick();
+  if(scenario==="completed")db.exec("UPDATE matches SET status='completed'");
+  if(scenario==="settled")db.exec("UPDATE prediction_markets SET state='settled',settlement_version=1");
+  s.queryServerPhase=async()=>{
+   if(scenario==="changed during check")db.exec("UPDATE matches SET status='completed'");
+   return {phase:["live","unknown"].includes(scenario)?scenario:"pregame"};
+  };
+  if(scenario==="joining")s.queryServerRoster=async()=>({complete:true,mapName:snapshot.mapName,steamIds:[]});
+  let preview,response,refreshed;
+  s.refreshCard=async id=>{refreshed=id;};
+  const before=s.store.bets(m.id);
+  await s.handleAdminCommand({author:{id:scenario==="nonowner"?"guest":"owner",send:async p=>preview=p}},["reopen",snapshot.matchId]);
+  if(["completed","settled","nonowner"].includes(scenario)){
+   assert.equal(preview.components,undefined);assert.match(preview.content,/owner|unfinished|closed/i);return;
+  }
+  const click={customId:preview.components[0].components[0].data.custom_id,user:{id:"owner"},reply:async p=>response=p};
+  await s.handleInteraction(click);
+  assert.deepEqual(s.store.bets(m.id),before);
+  assert.equal(s.store.account("spectator").balance,900);
+  if(!["joining","full"].includes(scenario)){
+   assert.equal(s.store.market(m.id).state,"closed");assert.match(response.content,/closed|unfinished|state changed/i);return;
+  }
+  assert.match(response.content,/reopened/);
+  assert.equal(refreshed,m.id);
+  assert.equal(s.store.market(m.id).state,scenario==="full"?"countdown":"open");
+  assert.equal(s.store.market(m.id).closes_at,scenario==="full"?250000:null);
+  await s.handleInteraction(click);
+  assert.equal(db.prepare("SELECT count(*) n FROM prediction_transactions WHERE kind='owner_reopen'").get().n,1);
+ });
+}

@@ -314,8 +314,7 @@ class PredictionsService {
     }catch{stats.failed++;this.logger.warn?.("[predictions] completed match scan unavailable; will retry");}
     return stats;
   }
-  async resumeJoiningMarket(id,closedAt) {
-    const m=this.store.market(id);
+  async checkPregame(m) {
     if(m.state!=="closed"||m.phase==="live"||m.live_at!=null)return;
     const {serverKey,mapName}=m.snapshot;
     const {anchorLogInstance}=JSON.parse(m.phase_evidence||"{}");
@@ -327,9 +326,15 @@ class PredictionsService {
     const players=[...m.snapshot.blueIds,...m.snapshot.redIds];
     const links=m.snapshot.steamIdsByDiscordId;
     if(players.some(player=>!links?.[player]?.some(normalizeSteamId)))return;
-    if(rosterPresence(players,links,new Set(roster.steamIds.map(normalizeSteamId))).allPresent)return;
+    const {allPresent}=rosterPresence(players,links,this.presence.get(serverKey));
     const evidence=await this.queryServerPhase(serverKey,mapName,{anchorLogInstance,openedAt:m.opened_at});
-    if(evidence.phase!=="pregame"||evidence.hadDisconnect!==false||this.presence.state(serverKey).version!==token)return;
+    if(evidence.phase!=="pregame"||this.presence.state(serverKey).version!==token)return;
+    return {allPresent,hadDisconnect:evidence.hadDisconnect,token};
+  }
+  async resumeJoiningMarket(id,closedAt) {
+    const m=this.store.market(id);
+    const check=await this.checkPregame(m);
+    if(!check||check.allPresent||check.hadDisconnect!==false)return;
     this.store.atomic(()=>{
       const row=this.db.prepare("SELECT * FROM matches WHERE match_id=?").get(m.match_id);
       if(row?.status!=="in_progress"||officialTermsMismatch(row,m.snapshot)||this.store.latest(m.match_id)?.id!==id)return;
