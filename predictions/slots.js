@@ -1,6 +1,6 @@
 const { scoreLine, paylines, scoreWays, wayScale, spyChance } = require("./arcadeRules");
 const WILD = 6, FLAG = 7;
-const stops = [18, 35, 52, 68, 83, 95, 97, 100];
+const stops = [1800, 3500, 5200, 6800, 8300, 9402, 9602, 10000];
 
 const freeStops = [1800, 3500, 5200, 6800, 8300, 9820, 9820, 10000];
 
@@ -37,6 +37,7 @@ function spinSlots(random, lines = 27, tier = null, perLine = 1) {
   const scale = tier?.scale ?? wayScale;
   const frames = [];
   let wayUnits = 0, rounding = null, points = 0;
+  const wayPoints = () => Math.floor((wayUnits * lines * perLine + (rounding ?? 0)) / scale);
   const locked = new Set();
   let remaining = 0, boost = 1, meter = 0, units = 0, capture = 0, hits = 0;
   const startingReturn = bought ? tier.cost * lines * perLine / 2 : 0;
@@ -65,16 +66,11 @@ function spinSlots(random, lines = 27, tier = null, perLine = 1) {
     });
     const flags = grid.filter(s => s === FLAG).length;
     const wins = free ? scoreWays(grid) : [];
-    if (free) {
-      for (const win of wins) {
-        wayUnits += win.pay * win.ways * boost;
-        hits += win.ways;
-      }
-    } else {
+    if (!free) {
       for (let i = 0; i < lines; i++) {
         const win = scoreLine(grid, paylines[i]);
         if (!win) continue;
-        wins.push({line:i, ...win});
+        wins.push({line:i, ...win, points: win.pay * perLine});
         units += win.pay;
       }
       hits += wins.length;
@@ -96,7 +92,15 @@ function spinSlots(random, lines = 27, tier = null, perLine = 1) {
     remaining += extra;
     // One shared random offset rounds cumulative fractional points without bias.
     if (free && rounding === null) rounding = random(scale);
-    points = startingReturn + units * perLine + Math.floor((wayUnits * lines * perLine + (rounding ?? 0)) / scale);
+    if (free) {
+      for (const win of wins) {
+        const before = wayPoints();
+        wayUnits += win.pay * win.ways * boost;
+        win.points = wayPoints() - before;
+        hits += win.ways;
+      }
+    }
+    points = startingReturn + units * perLine + wayPoints();
     frames.push({ spin, rows, sticky, wildReels: [...locked], points, grid, wins, boost, meter, remaining, extra, award, defenses, units });
     boost = free ? Math.min(tier?.cap ?? 7, boost + locked.size - sticky.length) : 2;
   } while (remaining);

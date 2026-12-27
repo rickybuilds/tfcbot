@@ -17,8 +17,8 @@ function make(tag, text = "", className = "") {
   return node;
 }
 const rules = {
-  slots: "Purchased bonuses include half the purchase price in the final return, plus ways and defense prizes. Paid spins use lines. Each line pays its best run from the left. Spy is wild. Flags only count toward bonuses. Each win multiplies your bet per line. Theoretical RTP is 96.55% for regular spins and about 96.5% for each bonus tier. Arrows show each added line. " +
-    "3 / 4 / 5+ flags anywhere start 5 / 8 / 12 free spins at 2×. Free spins play all 3,125 ways on 5 × 5. Triggered and Standard bonuses start with one wild reel, Super with two and Ultimate with three. Starting reels are random. Each later spin has a " + spyChance + "% chance to lock another random reel until all five are wild. Locked reels stay wild through retriggers. Each new reel adds 1× from the next spin. Two or more bonus flags add two spins (15 total max). " +
+  slots: "Purchased bonuses include half the purchase price in the final return, plus ways and defense prizes. Paid spins use lines. Each line pays its best run from the left. Spy is wild. Flags only count toward bonuses. Each win multiplies your bet per line. Theoretical RTP is 96.50% for regular spins and about 96.5% for each bonus tier. Arrows show each added line. " +
+    "About 1 in 50 regular spins triggers a bonus. 3 / 4 / 5+ flags anywhere start 5 / 8 / 12 free spins at 2×. Free spins play all 3,125 ways on 5 × 5. Triggered and Standard bonuses start with one wild reel, Super with two and Ultimate with three. Starting reels are random. Each later spin has a " + spyChance + "% chance to lock another random reel until all five are wild. Locked reels stay wild through retriggers. Each new reel adds 1× from the next spin. Two or more bonus flags add two spins (15 total max). " +
     "Every three flags during free spins launch Sentry Defense. Each shot has a 30% hit chance. Hits level up the sentry and restore both attempts. Two consecutive misses or level 3 ends defense. Levels 0–3 open 1 / 2 / 3 / 5 supply reels. Add their prizes and multiply by the regular spin cost. Each reel independently rolls low (45%), standard (50%) or rare (5%). All five together can pay up to 374×. Spare flags carry until free spins end.",
   plinko: "Eight even left/right bounces. Returns round down to whole points.",
   highlow:
@@ -101,7 +101,8 @@ async function showSlots(stage, result, animate, status, sound, fast) {
   banner.append(make("strong", "2FORT"));
   footer.className = "fort-readout";
   const defense = make("div", "", "sentry-log");
-  stage.append(banner, header, grid, footer, defense);
+  const payouts = make("div", "", "fort-payouts");
+  stage.append(banner, header, grid, footer, defense, payouts);
   const motion = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   let skip = false;
   async function show(index, spin) {
@@ -111,6 +112,8 @@ async function showSlots(stage, result, animate, status, sound, fast) {
     grid.style.setProperty("--rows", rows);
     grid.classList.toggle("expanded", rows === 5);
     defense.replaceChildren();
+    payouts.replaceChildren();
+    payouts.scrollTop = 0;
     footer.dataset.win = "false";
     const metrics = f.spin
       ? [["Spin", f.spin], ["Ways", "3,125"], ["Boost", f.boost + "×"], ["Flags", f.meter + " / 3"]]
@@ -138,22 +141,46 @@ async function showSlots(stage, result, animate, status, sound, fast) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 500 " + rows * 100);
     let ways = 0;
-    for (const { line, count, symbol, ways: matches } of f.wins) {
+    const entries = [];
+    let selected = null;
+    function highlight(entry) {
+      selected = selected === entry ? null : entry;
+      for (const item of entries) {
+        item.button.setAttribute("aria-pressed", String(item === selected));
+        if (item.path) item.path.style.display = selected && item !== selected ? "none" : "";
+      }
+      const positions = new Set((selected ? [selected] : entries).flatMap(item => item.cells));
+      tiles.forEach((tile, pos) => tile.classList.toggle("hit", positions.has(pos)));
+    }
+    for (const { line, count, symbol, ways: matches, points, pay } of f.wins) {
+      const button = make("button");
+      const entry = { button, cells: [] };
+      entries.push(entry);
+      button.setAttribute("aria-pressed", "false");
+      button.onclick = () => highlight(entry);
+      button.append(
+        make("span", matches ? matches.toLocaleString() + (matches === 1 ? " way" : " ways") : "Line " + (line + 1)),
+        make("span", count + " × " + symbols[symbol] + (matches ? "" : " · " + pay + "×")),
+        make("strong", points.toLocaleString() + " pts")
+      );
+      payouts.append(button);
       if (matches) {
         ways += matches;
         for (let pos = 0; pos < count * rows; pos++) {
-          if (f.grid[pos] === symbol) tiles[pos].classList.add("hit");
+          if (f.grid[pos] === symbol) entry.cells.push(pos);
         }
         continue;
       }
       const path = document.createElementNS(svg.namespaceURI, "polyline");
       path.setAttribute("points", paylines[line].slice(0, count).map((pos, col) => {
-        tiles[pos].classList.add("hit");
+        entry.cells.push(pos);
         return [50 + col * 100, 50 + pos % rows * 100].join(",");
       }).join(" "));
+      entry.path = path;
       svg.append(path);
     }
     grid.append(svg);
+    highlight(null);
     if (spin && !skip) {
       if (f.extra) sound.play("bonus");
       else if (f.wins.length) sound.play("win");

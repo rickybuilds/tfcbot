@@ -7,7 +7,7 @@ const names = {
 const symbols = ["Shells", "Medkit", "Armor", "Conc", "RPG", "Sentry", "Spy", "Flag"];
 // Each row pays for three, four or five consecutive reels from the left.
 const denominations = [1, 5, 10, 25, 50, 100, 200, 500, 1000];
-const wayScale = 1350;
+const wayScale = 3375;
 const bonusTiers = [
   { name: "Standard", wilds: 1, scale: 3700, cost: 50, spins: 8, extraChance: 14, boost: 2, cap: 7 },
   { name: "Super", wilds: 2, scale: 15140, cost: 100, spins: 9, extraChance: 52, boost: 4, cap: 9 },
