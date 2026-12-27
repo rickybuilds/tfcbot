@@ -72,6 +72,9 @@ console.log(`[sendRecapWithDemos] ✅ Server detected: ${server}`);
       .addFields(
         { name: "Winner", value: String(winnerName), inline: true },
         { name: "Final Score", value: `**${p1.score ?? "?"}–${p2.score ?? "?"}**`, inline: true },
+        { name: "All-time 1v1 records", value: [p1, p2].map(p =>
+          `${p.displayName || `<@${p.discordId}>`} — **${p.record.wins}W · ${p.record.losses}L**`
+        ).join("\n"), inline: false },
         { name: "Match", value: `Duration: **${matchInfo.duration ?? "?"}s**\nKill goal: **${matchInfo.killGoal ?? "?"}**\nRounds: **${matchInfo.roundsWon ?? "?"}/${matchInfo.roundsRequired ?? "?"}**`, inline: false },
         { name: "Links", value: [tfcstats?.url ? `[View TFCStats](${tfcstats.url})` : "TFCStats unavailable", parserLink, noNameStatsLink].filter(Boolean).join(" • "), inline: false }
       ).setTimestamp();

@@ -2,6 +2,7 @@
 
 const { downloadAndUploadLogs } = require("../services/hldsTransfer");
 const { sendRecapWithDemos } = require("../services/discordUpload");
+const { getRecord } = require("./records");
 
 function createCompletionHandler({ client, matchesStore, logsChannelId, manager }) {
   return async function completeOneVOne(evt, match) {
@@ -29,8 +30,8 @@ function createCompletionHandler({ client, matchesStore, logsChannelId, manager 
         matchType: "1v1", matchId, map: evt.map, server: reservation.serverKey || evt.server,
         winnerSteamId: evt.winner, duration: evt.duration, killGoal: evt.kill_goal,
         roundsWon: evt.rounds_won, roundsRequired: evt.rounds_required,
-        player1: { discordId: p1Discord, steamId: p1Steam, score: winnerIsP1 ? evt.winner_score : evt.loser_score },
-        player2: { discordId: p2Discord, steamId: p2Steam, score: winnerIsP1 ? evt.loser_score : evt.winner_score },
+        player1: { discordId: p1Discord, steamId: p1Steam, record: getRecord(matchesStore.db, p1Discord), score: winnerIsP1 ? evt.winner_score : evt.loser_score },
+        player2: { discordId: p2Discord, steamId: p2Steam, record: getRecord(matchesStore.db, p2Discord), score: winnerIsP1 ? evt.loser_score : evt.winner_score },
       },
       hampalyzer: { url: hampalyzerUrl }, tfcstats: { url: tfcstatsUrl }, zipPath: null,
     });
