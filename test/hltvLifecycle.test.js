@@ -191,6 +191,29 @@ for (const fault of ["fail", "partial", "corrupt"])
     assert.equal(x.job().state, "download");
     assert.equal(x.deleted(), 0);
   });
+test("missing unsent ZIP is rebuilt from verified demos only", async (t) => {
+  const x = fixture(t);
+  const a = await life.collect(x.opts);
+  fs.unlinkSync(a.zipPath);
+  await life.deliver(a.jobId, x.ch);
+  assert.equal(x.posts, 1);
+  assert.equal(x.downloads, 1);
+  assert.equal(x.job().state, "cleanup");
+});
+
+test("uncertain send preserves the original ZIP digest", async (t) => {
+  const x = fixture(t);
+  const a = await life.collect(x.opts);
+  x.bad = true;
+  await assert.rejects(life.deliver(a.jobId, x.ch));
+  const sha = x.job().zipSha;
+  fs.unlinkSync(a.zipPath);
+  await assert.rejects(life.deliver(a.jobId, x.ch));
+  assert.equal(x.job().zipSha, sha);
+  assert.equal(x.job().operation, "verify_zip");
+  assert.equal(x.posts, 1);
+});
+
 for (const fault of ["bad", "active", "replace", "block", "changed", "missing"])
   test("preserve " + fault, async (t) => {
     const x = fixture(t),

@@ -101,6 +101,9 @@ async function locked(id, state, fn) {
     save(j);
     log(j, "preserved", {
       error: j.error,
+      operation: j.operation,
+      code: /^[A-Z0-9_]{1,48}$/.test(String(e.code)) ? e.code : undefined,
+      status: Number.isInteger(e.status) ? e.status : undefined,
       retries: j.retries,
       state: j.state,
       due: j.due,
@@ -206,10 +209,26 @@ function ready(j) {
 }
 async function deliver(id, ch) {
   return locked(id, "delivery", async (j) => {
+    j.operation = "resolve_channel";
     if (typeof ch === "function") ch = await ch();
     check(validId(ch?.id) && ch.id === j.channel, "wrong_channel");
+    j.operation = "verify_demos";
     for (const r of j.files)
       check((await hashFile(r.local)) === r.sha, "central_changed");
+    j.operation = "verify_zip";
+    // Only rebuild before the first send. An uncertain send needs the original
+    // archive digest to identify its Discord receipt.
+    if (!j.sending && !fs.existsSync(j.zip)) {
+      j.operation = "rebuild_zip";
+      const tmp = j.zip + "." + crypto.randomUUID();
+      try {
+        await fetcher.zipFiles(j.files.map((r) => r.local), tmp);
+        fs.renameSync(tmp, j.zip);
+        await packed(j, j.zip);
+      } finally {
+        fs.rmSync(tmp, { force: true });
+      }
+    }
     const size = fs.statSync(j.zip).size;
     check(
       size > 0 &&
@@ -225,6 +244,7 @@ async function deliver(id, ch) {
       );
     let msg;
     if (j.sending && ch.messages) {
+      j.operation = "recover_receipt";
       const recent = await ch.messages.fetch({ limit: 100 });
       const prior = recent.filter(
         (m) => m.author.id === ch.client.user.id && !m.webhookId && matches(m),
@@ -241,6 +261,7 @@ async function deliver(id, ch) {
         );
       }
     }
+    j.operation = "discord_send";
     j.sending = Date.now();
     save(j);
     msg ||= await ch.send({
@@ -257,6 +278,7 @@ async function deliver(id, ch) {
       "missing_receipt",
     );
     j.message = msg.id;
+    delete j.operation;
     j.delivered = Date.now();
     transition(j, j.root ? "cleanup" : "unretained");
     log(j, "delivered", { channel: j.channel, message: j.message });
