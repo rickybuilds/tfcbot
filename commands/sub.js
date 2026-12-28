@@ -362,6 +362,27 @@ if (captainsMatch) {
   match.captains = replaceCaptainId(match.captains, oldId, newId);
 }
 
+// A player who subs into this match must not remain eligible in the active
+// pickup queue or a frozen vote snapshot.
+const incomingId = String(newId);
+const queueBefore = state.queue?.length || 0;
+state.queue = (state.queue || []).filter(p => String(p.id) !== incomingId);
+if (Array.isArray(state.queueSnapshot)) {
+  state.queueSnapshot = state.queueSnapshot.filter(p => String(p.id) !== incomingId);
+}
+if (queueBefore !== state.queue.length) {
+  try { global.persistQueueSoon?.(); } catch (e) {
+    console.warn(`[sub] Could not persist queue after removing substitute ${incomingId}:`, e.message);
+  }
+  try {
+    const { postQueueBoard } = require("./queue");
+    const queueChannel = message.guild.channels.cache.get(process.env.PICKUP_CHANNEL_ID);
+    if (queueChannel) await postQueueBoard(queueChannel, state, elo, privacy);
+  } catch (e) {
+    console.warn(`[sub] Could not refresh queue board after removing substitute ${incomingId}:`, e.message);
+  }
+}
+
 
   if (previousMarketId && previousMarketId !== market?.id) await state.predictions.refreshCard(previousMarketId);
   if (market) await state.predictions.refreshCard(market.id);
