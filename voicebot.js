@@ -2,6 +2,7 @@
 
 require("dotenv").config({ path: process.env.ENV_FILE || ".env" });
 const net = require("node:net");
+const { PassThrough } = require("node:stream");
 const { monitorEventLoopDelay, performance } = require("node:perf_hooks");
 const { Client, GatewayIntentBits } = require("discord.js");
 const {
@@ -10,7 +11,57 @@ const {
   NoSubscriberBehavior, StreamType, EndBehaviorType,
 } = require("@discordjs/voice");
 const prism = require("prism-media");
-const { LiveMixer, DEFAULT_JITTER_FRAMES } = require("./lib/voicePcm");
+const { LiveMixer, DEFAULT_JITTER_FRAMES, FRAME_BYTES } = require("./lib/voicePcm");
+
+function startSpectatorPlayback(connection, mixer, log, fail) {
+  const player = createAudioPlayer({ behaviors: {
+    noSubscriber: NoSubscriberBehavior.Play,
+    maxMissedFrames: 50, // Send silence through short stalls (20 ms per frame).
+  } });
+  let source;
+  let retry;
+  let disposed = false;
+  const restarts = [];
+  const detach = () => {
+    if (!source) return;
+    mixer.unpipe(source);
+    source.destroy();
+    source = undefined;
+  };
+  const play = () => {
+    // Discord destroys its resource pipeline on stop. Keep the live mixer
+    // and both TCP inputs outside that pipeline across playback restarts.
+    source = new PassThrough({ highWaterMark: FRAME_BYTES });
+    const resource = createAudioResource(source, { inputType: StreamType.Raw });
+    mixer.pipe(source);
+    player.play(resource);
+  };
+  player.on("error", fail);
+  player.on(AudioPlayerStatus.Idle, oldState => {
+    if (disposed || retry) return;
+    detach();
+    const now = performance.now();
+    while (restarts.length && now - restarts[0] >= 60000) restarts.shift();
+    if (mixer.destroyed || mixer.readableEnded || restarts.length >= 3) {
+      fail(new Error("Spectator mixer ended or playback restart limit reached"));
+      return;
+    }
+    restarts.push(now);
+    log(`Restarting spectator playback: attempt=${restarts.length}/3 missedFrames=${oldState.missedFrames ?? 0} voice=${connection.state.status} clockSkippedFrames=${mixer.clockSkippedFrames}`);
+    retry = setTimeout(() => {
+      retry = undefined;
+      try { play(); } catch (error) { fail(error); }
+    }, 100);
+  });
+  connection.subscribe(player);
+  play();
+  return () => {
+    disposed = true;
+    clearTimeout(retry);
+    player.stop(true);
+    detach();
+  };
+}
 
 function numberSetting(name, fallback, min, max) {
   const value = Number(process.env[name] ?? fallback);
@@ -178,14 +229,7 @@ async function main() {
         });
         await Promise.all([listen(bluePort, "blue"), listen(redPort, "red")]);
         if (stopped) return;
-        const player = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Play } });
-        player.on("error", fail);
-        player.on(AudioPlayerStatus.Idle, () => {
-          if (!stopped) fail(new Error("Spectator audio stream ended unexpectedly"));
-        });
-        cleanup.push(() => player.stop(true));
-        connection.subscribe(player);
-        player.play(createAudioResource(mixer, { inputType: StreamType.Raw }));
+        cleanup.push(startSpectatorPlayback(connection, mixer, log, fail));
         log("SPECTATOR READY - audio live");
       }
       const loopDelay = monitorEventLoopDelay({ resolution: 20 });
@@ -239,4 +283,4 @@ if (require.main === module) main().catch(error => {
   process.exitCode = 1;
 });
 
-module.exports = { main };
+module.exports = { main, startSpectatorPlayback };
