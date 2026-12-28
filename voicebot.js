@@ -1,6 +1,7 @@
 "use strict";
 
 require("dotenv").config({ path: process.env.ENV_FILE || ".env" });
+require("./services/processPriority")("voice");
 const net = require("node:net");
 const { PassThrough } = require("node:stream");
 const { monitorEventLoopDelay, performance } = require("node:perf_hooks");

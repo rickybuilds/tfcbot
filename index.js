@@ -6,6 +6,7 @@
 // ============================================================================
 
 require("dotenv").config();
+require("./services/processPriority")("bot");
 
 const { Client, GatewayIntentBits, Partials } = require("discord.js");
 const config = require("./config");
