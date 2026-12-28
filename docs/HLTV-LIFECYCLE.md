@@ -68,3 +68,7 @@ The read-only scan lists untracked regular demos across registered servers, then
 - preserved events give a reason per unmatched candidate. An unreadable archive produces archive_unreadable and exit status 2 after the report. A missing or inaccessible channel can prevent the scan. Check permissions and retry before drawing conclusions from partial coverage.
 
 The automatic check supersedes the need for manual message IDs during investigation. The explicit receipt queue above remains separate and uses stricter whole-archive checks.
+
+## One-time historical exception
+
+Run `node services/hltvLifecycle.js --one-time-cleanup` in a terminal before enabling the new worker. This lists standard -YYMMDDHHMM-map.dem files older than 24 hours, skipping unfinished recordings and pending tracked sources. Press Enter to cancel. Typing the exact displayed DELETE count permits irreversible removal of those previewed originals without requiring a Discord receipt or central copy. The command checks finalization, map, path, modification time, size and SHA-256 again before and after isolation. Preserve staging logs in case of a failed unlink. This mode never runs in the scheduler. Normal automatic cleanup still requires verified central storage and delivery.

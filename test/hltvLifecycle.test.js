@@ -121,10 +121,11 @@ function fixture(t) {
       if (cfg.host === x.offline) throw Error("offline");
     },
     end: async () => {},
-    list: async (dir) => [
-      { name, size: data.length, modifyTime: 1000, type: "-" },
-      { name: "unknown.dem", size: 1 },
-    ],
+    list: async (dir) =>
+      x.list || [
+        { name, size: data.length, modifyTime: 1000, type: "-" },
+        { name: "unknown.dem", size: 1 },
+      ],
     lstat: stat,
     stat,
     realPath: async (p) => path.posix.resolve("/", p),
@@ -462,4 +463,36 @@ test("automatic history rejects unreadable, webhook and off-CDN ZIPs", async (t)
   assert.equal(requests, 1);
   assert.equal(history.errors, 2);
   assert.deepEqual(history.lookup(f), []);
+});
+
+test("one-time preview protects recent, unfinished, replaced and newly listed demos", async (t) => {
+  const x = fixture(t);
+  x.list = [];
+  for (let i = 0; i < 4; i++) {
+    const name = "-261225001" + i + "-test.dem";
+    const b = Buffer.from(x.data);
+    if (i === 2) b.writeInt32LE(0, 540);
+    x.files.set("folder/" + name, b);
+    x.list.push({
+      name,
+      type: "-",
+      size: b.length,
+      modifyTime: i === 1 ? Date.now() : 1000,
+    });
+  }
+  const plan = await life.historicalPass("new");
+  assert.equal(plan.files.length, 2);
+  assert.equal(x.deleted(), 0);
+  x.files.get("folder/" + x.list[3].name)[950]++;
+  x.list.push({
+    name: "-2612250099-test.dem",
+    type: "-",
+    size: x.data.length,
+    modifyTime: 1000,
+  });
+  x.files.set("folder/" + x.list[4].name, x.data);
+  const result = await life.historicalPass("new", plan);
+  assert.equal(result.files.length, 1);
+  assert.equal(x.deleted(), 1);
+  for (const f of x.list.slice(1)) assert.ok(x.files.has("folder/" + f.name));
 });

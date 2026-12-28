@@ -576,6 +576,7 @@ function start(client) {
   }
 }
 module.exports = {
+  historicalPass,
   verifyHistory,
   health: () => [...latest.values()],
   sourcePath,
@@ -845,7 +846,117 @@ async function verifyHistory(
     await s.end().catch(() => {});
   }
 }
+// Only the interactive CLI can authorize this exception. No state transitions,
+// recurring schedules or Discord receipts are created by this operation.
+async function historicalPass(server, plan = null) {
+  const cfg = fetcher.getSftpConfig(server);
+  const s = new (require("ssh2-sftp-client"))();
+  const result = { server, origin: endpoint(cfg), files: [], bytes: 0 };
+  const cutoff = Date.now() - 86400000;
+  let ledger;
+  try {
+    check(cfg.host && cfg.username && cfg.hltvDir, "no_recording_directory");
+    if (plan) {
+      check(
+        plan.server === server && plan.origin === result.origin,
+        "origin_changed",
+      );
+      check(env.HLTV_CLEANUP_PAUSED !== "true", "cleanup_paused");
+    }
+    if (fs.existsSync(dbPath()))
+      ledger = new Database(dbPath(), { readonly: true });
+    const tracked = new Set(
+      pending(ledger, server).flatMap((j) => j.files?.map((f) => f.name) || []),
+    );
+    await fetcher.connect(s, cfg);
+    const files = plan ? plan.files : await s.list(cfg.hltvDir);
+    for (const f of files) {
+      if (!/\.dem$/i.test(f.name)) continue;
+      try {
+        safeName(f.name);
+        const match = /^-\d{10}-(.+)\.dem$/i.exec(f.name);
+        check(match && f.type === "-" && !tracked.has(f.name), "protected");
+        check(
+          f.modifyTime > 0 && f.modifyTime < cutoff && f.size <= 268435456,
+          "recent_or_invalid",
+        );
+        const { p } = await sourcePath(s, cfg.hltvDir, f.name);
+        const job = { server, mapName: match[1] };
+        if (!plan) {
+          const snap = await probeRemoteDemo(s, p, job.mapName);
+          check(snap.finalized && sameStat(snap, f), "unfinished_or_changed");
+          const sha = await hash(s.createReadStream(p));
+          check(sameStat(await s.lstat(p), f), "changed");
+          result.files.push({ ...f, sha });
+          log(job, "preview", { file: f.name, bytes: f.size });
+        } else {
+          await inspect(s, cfg, job, f, f.name);
+          const stage = ".cleanup-" + crypto.randomUUID();
+          log(job, "staging", { file: f.name, stage });
+          await s.rename(p, cfg.hltvDir + "/" + stage);
+          const isolated = await inspect(s, cfg, job, f, stage);
+          await s.delete(isolated, false);
+          log(job, "deleted", { file: f.name, recovered: f.size });
+          result.files.push(f);
+        }
+        result.bytes += f.size;
+      } catch (e) {
+        log(result, "preserved", {
+          file: f.name,
+          reason: e.reason || "operation_failed",
+        });
+      }
+    }
+  } catch (e) {
+    log(result, e.reason || "server_unavailable");
+  } finally {
+    ledger?.close();
+    await s.end().catch(() => {});
+  }
+  return result;
+}
+
+async function oneTimeCleanup() {
+  check(
+    process.stdin.isTTY && process.stdout.isTTY,
+    "interactive_terminal_required",
+  );
+  const plans = await Promise.all(
+    servers().map((server) => historicalPass(server)),
+  );
+  console.table(
+    plans.map((p) => ({
+      server: p.server,
+      files: p.files.length,
+      bytes: p.bytes,
+    })),
+  );
+  const count = plans.reduce((n, p) => n + p.files.length, 0);
+  if (!count) return;
+  const answer = "DELETE " + count;
+  const rl = require("node:readline/promises").createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+  try {
+    const response = await rl.question(
+      "Copies may be lost permanently. No Discord or central copy required. Type " +
+        answer +
+        " to remove only the previewed demos, or Enter to cancel: ",
+    );
+    if (response !== answer) return;
+  } finally {
+    rl.close();
+  }
+  for (const plan of plans) {
+    if (!plan.files.length) continue;
+    const r = await historicalPass(plan.server, plan);
+    log(r, "cleanup_summary", { deleted: r.files.length, recovered: r.bytes });
+  }
+}
+
 async function runCli(mode, file, extra) {
+  if (mode === "--one-time-cleanup" && !file) return oneTimeCleanup();
   check(
     ["--dry-run", "--queue-receipts"].includes(mode) &&
       (mode === "--dry-run" || file),
