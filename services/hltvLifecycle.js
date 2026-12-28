@@ -207,18 +207,47 @@ async function packed(j, zip) {
 function ready(j) {
   transition(j, "delivery", 300000);
 }
+async function restoreDemo(j, r) {
+  const cfg = fetcher.getSftpConfig(j.server);
+  check(endpoint(cfg) === j.origin, "origin_changed");
+  safeName(r.name);
+  check(r.local === path.join(j.dir, r.name) &&
+    r.remote === cfg.hltvDir + "/" + r.name, "path_changed");
+  const Sftp = require("ssh2-sftp-client");
+  const s = new Sftp();
+  const tmp = r.local + "." + crypto.randomUUID();
+  try {
+    await fetcher.connect(s, cfg);
+    const remote = await inspect(s, cfg, j, r, r.name);
+    fs.mkdirSync(j.dir, { recursive: true, mode: 0o700 });
+    await s.fastGet(remote, tmp);
+    check((await hashFile(tmp)) === r.sha, "source_changed");
+    await fs.promises.copyFile(tmp, r.local, fs.constants.COPYFILE_EXCL);
+    log(j, "demo_restored", { file: r.name });
+  } finally {
+    await s.end().catch(() => {});
+    fs.rmSync(tmp, { force: true });
+  }
+}
 async function deliver(id, ch) {
   return locked(id, "delivery", async (j) => {
     j.operation = "resolve_channel";
     if (typeof ch === "function") ch = await ch();
     check(validId(ch?.id) && ch.id === j.channel, "wrong_channel");
-    j.operation = "verify_demos";
-    for (const r of j.files)
-      check((await hashFile(r.local)) === r.sha, "central_changed");
+    // The saved ZIP digest verifies delivery independently of raw storage.
+    // Reconcile still requires each retained original before remote deletion.
     j.operation = "verify_zip";
     // Only rebuild before the first send. An uncertain send needs the original
     // archive digest to identify its Discord receipt.
     if (!j.sending && !fs.existsSync(j.zip)) {
+      for (const r of j.files) {
+        if (!fs.existsSync(r.local)) {
+          j.operation = "restore_demo";
+          await restoreDemo(j, r);
+        }
+        j.operation = "verify_demos";
+        check((await hashFile(r.local)) === r.sha, "central_changed");
+      }
       j.operation = "rebuild_zip";
       const tmp = j.zip + "." + crypto.randomUUID();
       try {

@@ -191,6 +191,33 @@ for (const fault of ["fail", "partial", "corrupt"])
     assert.equal(x.job().state, "download");
     assert.equal(x.deleted(), 0);
   });
+test("verified ZIP delivers without raw file but cleanup preserves source", async (t) => {
+  const x = fixture(t);
+  const a = await life.collect(x.opts);
+  x.register();
+  fs.unlinkSync(x.job().files[0].local);
+  await life.deliver(a.jobId, x.ch);
+  await life.sweep("new");
+  assert.equal(x.posts, 1);
+  assert.equal(x.downloads, 1);
+  assert.equal(x.job().state, "cleanup");
+  assert.equal(x.job().failedStage, "cleanup");
+});
+
+for (const corrupt of [true, false])
+  test("restore missing demo and ZIP, corrupt transfer=" + corrupt, async (t) => {
+    const x = fixture(t);
+    const a = await life.collect(x.opts);
+    const file = x.job().files[0].local;
+    fs.unlinkSync(file);
+    fs.unlinkSync(a.zipPath);
+    x.corrupt = corrupt;
+    if (corrupt) await assert.rejects(life.deliver(a.jobId, x.ch), /source_changed/);
+    else await life.deliver(a.jobId, x.ch);
+    assert.equal(fs.existsSync(file), !corrupt);
+    assert.equal(x.posts, corrupt ? 0 : 1);
+  });
+
 test("missing unsent ZIP is rebuilt from verified demos only", async (t) => {
   const x = fixture(t);
   const a = await life.collect(x.opts);
