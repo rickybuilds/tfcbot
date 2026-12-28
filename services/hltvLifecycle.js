@@ -1,0 +1,769 @@
+"use strict";
+const fs = require("fs"),
+  path = require("path"),
+  crypto = require("crypto");
+const Database = require("better-sqlite3");
+const fetcher = require("./hltvFetch");
+const { sameStat, probeRemoteDemo } = require("./hltvFinalization");
+const env = process.env;
+const digest = (value) =>
+  crypto.createHash("sha256").update(value).digest("hex");
+const validId = (id) => typeof id === "string" && /^[1-9]\d{16,19}$/.test(id);
+function check(ok, code) {
+  if (!ok) throw Object.assign(new Error(code), { reason: code });
+}
+function log(j, event, extra = {}) {
+  console.log(
+    JSON.stringify({ event, server: j.server, match: j.matchId, ...extra }),
+  );
+}
+function safeName(name) {
+  check(
+    /^[a-zA-Z0-9_+-][a-zA-Z0-9_. +()-]*\.dem$/i.test(name) &&
+      !name.includes(".."),
+    "unsafe_filename",
+  );
+}
+async function hash(stream) {
+  const h = crypto.createHash("sha256");
+  for await (const chunk of stream) h.update(chunk);
+  return h.digest("hex");
+}
+async function hashFile(file) {
+  check(fs.lstatSync(file).isFile(), "central_missing");
+  return hash(fs.createReadStream(file));
+}
+function endpoint(cfg) {
+  return digest(
+    JSON.stringify([cfg.host, cfg.port, cfg.username, cfg.hltvDir]),
+  );
+}
+function dbPath() {
+  return path.join(
+    path.dirname(env.HLTV_REGISTRY_DB || path.resolve("bot.db")),
+    "hltv-lifecycle.db",
+  );
+}
+let connection;
+function db() {
+  if (connection?.open) return connection;
+  fs.mkdirSync(path.dirname(dbPath()), { recursive: true, mode: 0o700 });
+  const d = new Database(dbPath());
+  d.pragma("journal_mode = WAL");
+  d.pragma("synchronous = FULL");
+  d.exec(`CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,server TEXT, state TEXT, due INTEGER, owner TEXT, expires INTEGER, data TEXT);
+    CREATE INDEX IF NOT EXISTS due_jobs ON jobs(server,state,due);
+    CREATE TABLE IF NOT EXISTS sources(source TEXT PRIMARY KEY, job TEXT);
+    CREATE TABLE IF NOT EXISTS health(server TEXT PRIMARY KEY, level INTEGER, sent INTEGER)`);
+  return (connection = d);
+}
+function save(j) {
+  const { owner, ...data } = j;
+  check(
+    db()
+      .prepare(
+        "UPDATE jobs SET data=?,state=?,due=? WHERE id=? AND owner=? AND expires>?",
+      )
+      .run(JSON.stringify(data), j.state, j.due, j.id, owner, Date.now())
+      .changes,
+    "lease_lost",
+  );
+}
+async function locked(id, state, fn) {
+  const d = db(),
+    owner = crypto.randomUUID();
+  const row = d
+    .prepare(
+      "UPDATE jobs SET owner=?, expires=? WHERE id=? AND state=? AND expires<=? RETURNING data",
+    )
+    .get(owner, Date.now() + 180000, id, state, Date.now());
+  if (!row) return null;
+  const j = { ...JSON.parse(row.data), owner };
+  const timer = setInterval(() => {
+    try {
+      d.prepare("UPDATE jobs SET expires=? WHERE id=? AND owner=?").run(
+        Date.now() + 180000,
+        id,
+        owner,
+      );
+    } catch {
+      log(j, "lease_error");
+    }
+  }, 30000);
+  try {
+    return await fn(j);
+  } catch (e) {
+    j.error = e.reason || j.state + "_failed";
+    j.failedStage = j.state;
+    j.retries++;
+    j.due = Date.now() + Math.min(3600000, 60000 * 2 ** j.retries);
+    if (j.retries >= 8) j.state = "held";
+    save(j);
+    log(j, "preserved", {
+      error: j.error,
+      retries: j.retries,
+      state: j.state,
+      due: j.due,
+    });
+    throw new Error(j.error);
+  } finally {
+    clearInterval(timer);
+    d.prepare(
+      "UPDATE jobs SET expires=0,owner=NULL WHERE id=? AND owner=?",
+    ).run(id, owner);
+  }
+}
+function transition(j, state, delay = 0) {
+  j.state = state;
+  j.retries = 0;
+  j.error = null;
+  j.due = Date.now() + delay;
+  save(j);
+}
+async function collect(opts) {
+  const { server, matchId, channel, mapName } = opts;
+  check(servers().includes(server), "unknown_server");
+  check(
+    server && matchId && mapName && validId(channel),
+    "missing_match_context",
+  );
+  const id = digest(JSON.stringify([server, String(matchId)]));
+  const j = {
+    ...opts,
+    id,
+    state: "download",
+    created: Date.now(),
+    due: 0,
+    retries: 0,
+  };
+  if (
+    !db()
+      .prepare("INSERT OR IGNORE INTO jobs VALUES(?,?,?,0,NULL,0,?)")
+      .run(id, server, j.state, JSON.stringify(j)).changes
+  )
+    return null;
+  return resumeDownload(id);
+}
+function resumeDownload(id) {
+  return locked(id, "download", (j) => {
+    check(j.files || Date.now() - j.created < 15 * 60000, "discovery_expired");
+    return fetcher.fetchAndZipRecentDemos({ ...j, job: j });
+  });
+}
+function select(j, cfg, files) {
+  const origin = endpoint(cfg);
+  if (j.files) return check(origin === j.origin, "origin_changed");
+  check(
+    new Set(files.map((f) => f.name.toLowerCase())).size === files.length,
+    "duplicate_path",
+  );
+  db().transaction(() => {
+    for (const f of files) {
+      const key = digest(JSON.stringify([origin, f.name, f.modifyTime]));
+      db().prepare("INSERT OR IGNORE INTO sources VALUES(?,?)").run(key, j.id);
+      check(
+        db().prepare("SELECT job FROM sources WHERE source=?").get(key).job ===
+          j.id,
+        "already_claimed",
+      );
+    }
+    j.origin = origin;
+    j.files = files.map((f) => ({
+      ...f,
+      remote: cfg.hltvDir + "/" + f.name,
+      round: null,
+    }));
+    save(j);
+  })();
+}
+function destination(j, dir, handoff) {
+  check(!j.dir || j.dir === dir, "destination_changed");
+  Object.assign(j, { dir, root: handoff?.root, manifest: handoff?.manifest });
+  save(j);
+}
+async function verify(j, r, s, remote, file, f) {
+  const sha = await hashFile(file);
+  check(
+    (await hash(s.createReadStream(remote))) === sha &&
+      sameStat(f, await s.stat(remote)),
+    "verification_failed",
+  );
+  Object.assign(r, { size: f.size, modifyTime: f.modifyTime, sha });
+  log(j, "verified", { file: r.name, bytes: r.size, sha });
+}
+function downloaded(j, r, local) {
+  Object.assign(r, { local, downloaded: Date.now() });
+  save(j);
+  log(j, "downloaded", { file: r.name });
+}
+async function packed(j, zip) {
+  j.zipSha = await hashFile(zip);
+  j.zip = zip;
+  save(j);
+}
+function ready(j) {
+  transition(j, "delivery", 300000);
+}
+async function deliver(id, ch) {
+  return locked(id, "delivery", async (j) => {
+    if (typeof ch === "function") ch = await ch();
+    check(validId(ch?.id) && ch.id === j.channel, "wrong_channel");
+    for (const r of j.files)
+      check((await hashFile(r.local)) === r.sha, "central_changed");
+    const size = fs.statSync(j.zip).size;
+    check(
+      size > 0 &&
+        size <= 50 * 1024 * 1024 &&
+        (await hashFile(j.zip)) === j.zipSha,
+      "invalid_archive",
+    );
+    // Recover a send acknowledged by Discord just before a process crash.
+    const matches = (m) =>
+      m.channelId === j.channel &&
+      m.attachments?.some(
+        (a) => a.name === path.basename(j.zip) && a.size === size,
+      );
+    let msg;
+    if (j.sending && ch.messages) {
+      const recent = await ch.messages.fetch({ limit: 100 });
+      const prior = recent.filter(
+        (m) => m.author.id === ch.client.user.id && !m.webhookId && matches(m),
+      );
+      check(prior.size <= 1, "ambiguous_receipt");
+      msg = prior.first();
+      if (msg) {
+        const attachment = msg.attachments.find(
+          (a) => a.name === path.basename(j.zip),
+        );
+        check(
+          (await attachmentHash(attachment)) === j.zipSha,
+          "receipt_mismatch",
+        );
+      }
+    }
+    j.sending = Date.now();
+    save(j);
+    msg ||= await ch.send({
+      files: [j.zip],
+      nonce: id.slice(0, 24),
+      enforceNonce: true,
+    });
+    check(
+      validId(msg?.id) &&
+        msg.channelId === j.channel &&
+        msg.attachments?.some(
+          (a) => a.name === path.basename(j.zip) && a.size === size,
+        ),
+      "missing_receipt",
+    );
+    j.message = msg.id;
+    j.delivered = Date.now();
+    transition(j, j.root ? "cleanup" : "unretained");
+    log(j, "delivered", { channel: j.channel, message: j.message });
+    fetcher.cleanupResult({
+      tmpDir: j.dir,
+      retained: Boolean(j.root),
+      zipPath: j.zip,
+    });
+    return msg;
+  });
+}
+
+function retained(j, r) {
+  check(
+    validId(j.message) &&
+      validId(j.channel) &&
+      j.delivered &&
+      r.downloaded &&
+      j.root === path.resolve(env.HLTV_STORAGE_ROOT || "."),
+    "missing_evidence",
+  );
+  const registry = new Database(env.HLTV_REGISTRY_DB, {
+    readonly: true,
+    fileMustExist: true,
+  });
+  try {
+    const row = registry
+      .prepare(
+        `SELECT round_id FROM hltv_demos WHERE server=? AND match_id=? AND storage_key=?
+      AND filename=? AND size_bytes=? AND sha256=? AND file_status='available'`,
+      )
+      .get(
+        j.server,
+        String(j.matchId),
+        path.relative(j.root, r.local).split(path.sep).join("/"),
+        r.name,
+        r.size,
+        r.sha,
+      );
+    check(row, "registry_pending");
+    r.round = row.round_id;
+  } finally {
+    registry.close();
+  }
+}
+async function sourcePath(s, dir, name) {
+  const p = dir + "/" + name;
+  check(
+    dir &&
+      !dir.includes("\\") &&
+      !dir.split("/").includes("..") &&
+      !/[\x00-\x1f]/.test(dir),
+    "unsafe_directory",
+  );
+  const base = await s.realPath(dir);
+  check(
+    base &&
+      base !== "/" &&
+      (await s.lstat(dir)).isDirectory &&
+      (await s.realPath(p)) === path.posix.join(base, name),
+    "unsafe_path",
+  );
+  check((await s.lstat(p)).isFile, "unsafe_source");
+  return { base, p };
+}
+async function inspect(s, cfg, j, r, name) {
+  const dir = cfg.hltvDir;
+  const { base, p } = await sourcePath(s, dir, name);
+  const st = await s.lstat(p);
+  check(
+    st.isFile &&
+      !st.isSymbolicLink &&
+      sameStat(st, r) &&
+      r.modifyTime > 0 &&
+      Date.now() - r.modifyTime >= 60000,
+    "active_or_changed",
+  );
+  const snap = await probeRemoteDemo(s, p, j.mapName);
+  check(
+    snap.finalized &&
+      sameStat(snap, r) &&
+      (await hash(s.createReadStream(p))) === r.sha,
+    "source_changed",
+  );
+  const after = await s.lstat(p);
+  check(
+    after.isFile &&
+      sameStat(after, r) &&
+      (await s.realPath(p)) === path.posix.join(base, name),
+    "source_changed",
+  );
+  return p;
+}
+async function reconcile(s, cfg, j, dry = false) {
+  check(endpoint(cfg) === j.origin, "origin_changed");
+  let bytes = 0;
+  for (const r of j.files) {
+    if (r.deleted) continue;
+    safeName(r.name);
+    check(r.remote === cfg.hltvDir + "/" + r.name, "path_changed");
+    retained(j, r);
+    check((await hashFile(r.local)) === r.sha, "central_changed");
+    // Isolate the checked object before unlink. A new recording at the original
+    // name is never the target of delete, including after a worker crash.
+    if (r.stage)
+      check(/^\.cleanup-[a-f0-9-]{36}$/.test(r.stage), "invalid_stage");
+    const staged = r.stage && (await s.exists(cfg.hltvDir + "/" + r.stage));
+    const p = await inspect(s, cfg, j, r, staged ? r.stage : r.name);
+    if (dry) {
+      bytes += r.size;
+      log(j, "eligible", { file: r.name, bytes: r.size });
+      continue;
+    }
+    if (!staged) {
+      r.stage = ".cleanup-" + crypto.randomUUID();
+      save(j);
+      await s.rename(p, cfg.hltvDir + "/" + r.stage);
+    }
+    retained(j, r);
+    check((await hashFile(r.local)) === r.sha, "central_changed");
+    const isolated = await inspect(s, cfg, j, r, r.stage);
+    save(j);
+    await s.delete(isolated, false);
+    r.deleted = Date.now();
+    save(j);
+    bytes += r.size;
+    log(j, "deleted", { file: r.name, recovered: r.size });
+  }
+  if (!dry) transition(j, "deleted");
+  return bytes;
+}
+async function disk(s, dir) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("disk_timeout")), 15000);
+  });
+  const query = new Promise((resolve, reject) =>
+    s.sftp.ext_openssh_statvfs(dir, (err, v) => {
+      if (err) return reject(err);
+      const available = Number(v.f_bavail),
+        used = Number(v.f_blocks) - Number(v.f_bfree);
+      resolve({
+        percent: (100 * used) / (used + available),
+        available: available * Number(v.f_frsize),
+      });
+    }),
+  );
+  return Promise.race([query, timeout]).finally(() => clearTimeout(timer));
+}
+async function alert(server, stats, send, now = Date.now()) {
+  const level = [98, 97, 95].find((n) => stats.percent >= n) || 0;
+  const old = db().prepare("SELECT * FROM health WHERE server=?").get(server);
+  if (
+    (!level && !old?.level) ||
+    (level && old?.level === level && now - old.sent < 3600000)
+  )
+    return;
+  const label = {
+    98: "EMERGENCY",
+    97: "CRITICAL",
+    95: "WARNING",
+    0: "RECOVERED",
+  }[level];
+  await send(
+    `HLTV disk ${label} · ${server} · ${stats.percent.toFixed(1)}% · ${(stats.available / 2 ** 30).toFixed(2)} GiB free · ${stats.pending} pending (${stats.bytes} bytes estimated) · ${stats.downloads} download failures · ${stats.deletions} cleanup failures`,
+  );
+  db()
+    .prepare("INSERT OR REPLACE INTO health VALUES(?,?,?)")
+    .run(server, level, now);
+}
+function pending(d, server) {
+  return d
+    ? d
+        .prepare(
+          "SELECT data FROM jobs WHERE server=? AND state NOT IN ('deleted','unretained')",
+        )
+        .all(server)
+        .map((row) => JSON.parse(row.data))
+    : [];
+}
+const latest = new Map();
+async function sweep(
+  server,
+  client,
+  dry = false,
+  Transport = require("ssh2-sftp-client"),
+  legacy = {},
+) {
+  const cfg = fetcher.getSftpConfig(server);
+  const d = dry
+    ? fs.existsSync(dbPath())
+      ? new Database(dbPath(), { readonly: true })
+      : null
+    : db();
+  const s = new Transport();
+  const stats = { server, bytes: 0, pending: 0, downloads: 0, deletions: 0 };
+  try {
+    const jobs = pending(d, server);
+    for (const j of jobs) {
+      if (j.error && j.failedStage === "download") stats.downloads++;
+      if (j.error && j.failedStage === "cleanup") stats.deletions++;
+      if (j.delivered)
+        for (const r of j.files)
+          if (!r.deleted) {
+            stats.pending++;
+            if (!dry && !j.error) stats.bytes += r.size;
+          }
+      if (!dry && j.due <= Date.now()) {
+        try {
+          if (j.state === "download") await resumeDownload(j.id);
+          if (j.state === "delivery")
+            await deliver(j.id, () => client.channels.fetch(j.channel));
+        } catch {
+          log(j, "retry_pending");
+        }
+      }
+    }
+    check(cfg.host && cfg.username, "unconfigured");
+    await fetcher.connect(s, cfg);
+    try {
+      const usage = await disk(s, cfg.hltvDir || ".");
+      check(
+        Number.isFinite(usage.percent) && Number.isFinite(usage.available),
+        "invalid_disk",
+      );
+      Object.assign(stats, usage);
+      if (!dry)
+        await alert(server, stats, async (content) =>
+          (await client.channels.fetch(env.HEALTH_CHANNEL_ID)).send({
+            content,
+            allowedMentions: { parse: [] },
+          }),
+        );
+    } catch {
+      log(stats, "disk_or_alert_unavailable");
+    }
+    check(cfg.hltvDir, "no_recording_directory");
+    if (dry) {
+      const known = new Set(
+        jobs.flatMap((j) => j.files?.map((r) => r.name) || []),
+      );
+      const files = (await s.list(cfg.hltvDir)).filter((f) =>
+        /\.dem$/i.test(f.name),
+      );
+      stats.remote = files.length;
+      stats.remoteBytes = files.reduce((total, file) => total + file.size, 0);
+      const hints = legacy.hints || [];
+      for (const hint of hints) {
+        try {
+          check(
+            hints.filter(
+              (h) => h.matchId === hint.matchId || h.message === hint.message,
+            ).length === 1,
+            "ambiguous_hint",
+          );
+          const j = await history(server, cfg, files, hint, legacy.readMessage);
+          check(
+            !j.files.some((r) => known.has(r.name)) &&
+              !d?.prepare("SELECT 1 FROM jobs WHERE id=?").get(j.id),
+            "already_tracked",
+          );
+          const bytes = await reconcile(s, cfg, j, true);
+          if (legacy.queue) queueHistorical(j);
+          for (const r of j.files) known.add(r.name);
+          stats.bytes += bytes;
+          stats.pending += j.files.length;
+          log(j, legacy.queue ? "queued" : "historical_verified", { bytes });
+        } catch (e) {
+          log({ server, matchId: hint.matchId }, "preserved", {
+            reason: e.reason || "history_failed",
+          });
+        }
+      }
+      for (const f of files)
+        if (!known.has(f.name)) log(stats, "no_receipt", { file: f.name });
+    }
+    for (const j of jobs) {
+      if (j.state !== "cleanup") continue;
+      try {
+        if (dry) stats.bytes += await reconcile(s, cfg, j, true);
+        else if (env.HLTV_CLEANUP_PAUSED !== "true" && j.due <= Date.now())
+          await locked(j.id, "cleanup", (job) => reconcile(s, cfg, job));
+      } catch (e) {
+        log(j, "preserved", { reason: e.reason || "cleanup_failed" });
+      }
+    }
+    log(stats, dry ? "dry_run" : "health", stats);
+  } catch (e) {
+    stats.bytes = null;
+    log(stats, e.reason || "unavailable", stats);
+  } finally {
+    if (dry) d?.close();
+    else latest.set(server, stats);
+    await s.end().catch(() => {});
+  }
+  return stats;
+}
+const servers = () => Object.keys(require("../config/rcon"));
+function start(client) {
+  for (const server of servers()) {
+    const run = async () => {
+      try {
+        await sweep(server, client);
+      } catch {
+        log({ server }, "worker_error");
+      }
+      setTimeout(run, 300000).unref();
+    };
+    run();
+  }
+}
+module.exports = {
+  health: () => [...latest.values()],
+  sourcePath,
+  start,
+  collect,
+  deliver,
+  select,
+  destination,
+  verify,
+  downloaded,
+  packed,
+  ready,
+  safeName,
+  hashFile,
+  sweep,
+  alert,
+  servers,
+  close: () => connection?.close(),
+};
+if (require.main === module) {
+  require("dotenv").config();
+  runCli(process.argv[2], process.argv[3]).catch((e) => {
+    console.error(e.reason || "reconciliation_failed");
+    process.exitCode = 1;
+  });
+}
+
+// A historical message ID is only a lookup hint. Recreate the original archive
+// in memory and require byte equality with the bot's actual Discord attachment.
+async function attachmentHash(attachment) {
+  const url = new URL(attachment.url);
+  check(url.origin === "https://cdn.discordapp.com", "invalid_cdn");
+  const response = await fetch(url, {
+    redirect: "error",
+    signal: AbortSignal.timeout(60000),
+  });
+  check(
+    response.ok &&
+      Number(response.headers.get("content-length")) === attachment.size,
+    "cdn_unavailable",
+  );
+  return hash(response.body);
+}
+async function history(server, cfg, listing, hint, readMessage) {
+  const { matchId, message } = hint;
+  check(
+    validId(message) &&
+      validId(env.LOGS_CHANNEL_ID) &&
+      typeof matchId === "string",
+    "invalid_hint",
+  );
+  const msg = await readMessage(message);
+  const [attachment] = msg.attachments;
+  check(
+    msg.id === message &&
+      msg.channel_id === env.LOGS_CHANNEL_ID &&
+      msg.attachments.length === 1 &&
+      attachment.size > 0 &&
+      attachment.size <= 50 * 1024 * 1024 &&
+      /^hltv_.*\.zip$/i.test(attachment.filename),
+    "missing_attachment",
+  );
+  const url = new URL(attachment.url);
+  check(
+    url.origin === "https://cdn.discordapp.com" &&
+      url.pathname.startsWith("/attachments/" + msg.channel_id + "/"),
+    "invalid_cdn",
+  );
+  const registry = new Database(env.HLTV_REGISTRY_DB, {
+    readonly: true,
+    fileMustExist: true,
+  });
+  let rows;
+  try {
+    rows = registry
+      .prepare(
+        "SELECT * FROM hltv_demos WHERE server=? AND match_id=? AND file_status='available'",
+      )
+      .all(server, matchId);
+  } finally {
+    registry.close();
+  }
+  const root = fs.realpathSync(env.HLTV_STORAGE_ROOT);
+  check(
+    rows.length > 0 &&
+      rows.length <= 2 &&
+      new Set(rows.map((r) => r.filename)).size === rows.length,
+    "ambiguous_registry",
+  );
+  const files = [];
+  for (const row of rows) {
+    safeName(row.filename);
+    const remote = listing.find((f) => f.name === row.filename);
+    const local = path.resolve(root, row.storage_key);
+    check(
+      remote &&
+        remote.size === row.size_bytes &&
+        local.startsWith(root + path.sep) &&
+        fs.realpathSync(local) === local &&
+        (await hashFile(local)) === row.sha256,
+      "historical_mismatch",
+    );
+    files.push({
+      name: row.filename,
+      remote: cfg.hltvDir + "/" + row.filename,
+      local,
+      size: row.size_bytes,
+      modifyTime: remote.modifyTime,
+      sha: row.sha256,
+      downloaded: fs.statSync(local).mtimeMs,
+    });
+  }
+  const expected = await attachmentHash(attachment);
+  async function archiveHash(order) {
+    const archive = require("archiver")("zip", { zlib: { level: 9 } });
+    archive.on("warning", (err) => archive.destroy(err));
+    const result = hash(archive);
+    for (const r of order) archive.file(r.local, { name: r.name });
+    await Promise.all([archive.finalize(), result]);
+    return result;
+  }
+  check(
+    (await archiveHash(files)) === expected ||
+      (files.length === 2 &&
+        (await archiveHash([...files].reverse())) === expected),
+    "archive_mismatch",
+  );
+  return {
+    id: digest(JSON.stringify([server, matchId])),
+    server,
+    matchId,
+    root,
+    files,
+    channel: msg.channel_id,
+    message,
+    delivered: Date.parse(msg.timestamp),
+    zipSha: expected,
+    origin: endpoint(cfg),
+    mapName: rows[0].map,
+    state: "cleanup",
+    due: 0,
+    retries: 0,
+  };
+}
+function queueHistorical(j) {
+  const d = db();
+  d.transaction(() => {
+    d.prepare("INSERT INTO jobs VALUES(?,?,?,0,NULL,0,?)").run(
+      j.id,
+      j.server,
+      j.state,
+      JSON.stringify(j),
+    );
+    for (const r of j.files)
+      d.prepare("INSERT INTO sources VALUES(?,?)").run(
+        digest(JSON.stringify([j.origin, r.name, r.modifyTime])),
+        j.id,
+      );
+  })();
+}
+async function runCli(mode, file) {
+  check(
+    ["--dry-run", "--queue-receipts"].includes(mode) &&
+      (mode === "--dry-run" || file),
+    "expected_dry_run_or_queue_receipts",
+  );
+  const hints = file ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
+  let readMessage;
+  if (hints.length) {
+    const { REST, Routes } = require("discord.js");
+    const rest = new REST().setToken(env.DISCORD_TOKEN);
+    const me = await rest.get(Routes.user());
+    readMessage = async (id) => {
+      const msg = await rest.get(
+        Routes.channelMessage(env.LOGS_CHANNEL_ID, id),
+      );
+      check(msg.author.id === me.id && !msg.webhook_id, "wrong_author");
+      return msg;
+    };
+  }
+  const reports = await Promise.all(
+    servers().map((server) =>
+      sweep(server, null, true, undefined, {
+        hints: hints.filter((h) => h.server === server),
+        readMessage,
+        queue: mode === "--queue-receipts",
+      }),
+    ),
+  );
+  const gib = (bytes) => bytes == null ? "unknown" : (bytes / 2 ** 30).toFixed(3);
+  console.table(reports.map((r) => ({
+    server: r.server,
+    demos: r.remote ?? "unknown",
+    demoGiB: gib(r.remoteBytes),
+    verifiedReclaimableGiB: gib(r.bytes),
+    freeGiB: gib(r.available),
+    used: r.percent == null ? "unknown" : r.percent.toFixed(1) + "%",
+  })));
+}

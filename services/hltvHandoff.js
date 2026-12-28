@@ -1,9 +1,11 @@
 "use strict";
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
 
+function enabled(env) { return (env.HLTV_REGISTRY_ENABLED ?? (env.HLTV_REGISTRY_DB && env.HLTV_STORAGE_ROOT ? "true" : "false")) === "true"; }
+
 // This is a destination for the EXISTING download, never another downloader.
 function createHandoff(opts, env = process.env) {
-  if (env.HLTV_REGISTRY_ENABLED !== "true" || !opts.matchId) return null;
+  if (!enabled(env) || !opts.matchId) return null;
   if (!env.HLTV_STORAGE_ROOT || !path.isAbsolute(env.HLTV_STORAGE_ROOT)) throw new Error("HLTV_STORAGE_ROOT must be absolute");
   const root = path.resolve(env.HLTV_STORAGE_ROOT);
   const inside = (base, target) => { const r = path.relative(base, target); return !r || (r !== ".." && !r.startsWith(".." + path.sep) && !path.isAbsolute(r)); };
@@ -42,6 +44,6 @@ function publishHandoff(handoff) {
   console.log(`[HLTV registry] Published ${handoff.manifest.demos.length} retained demos for match ${handoff.manifest.match_id}`);
 }
 function logCollectionStatus(env = process.env, logger = console) {
-  logger.log(`[HLTV registry] Collection ${env.HLTV_REGISTRY_ENABLED === "true" ? "enabled" : "disabled"}; storage=${env.HLTV_STORAGE_ROOT || "not configured"}; awaiting existing match recap downloads`);
+  logger.log(`[HLTV registry] Collection ${enabled(env) ? "enabled" : "disabled"}; storage=${env.HLTV_STORAGE_ROOT || "not configured"}; awaiting existing match recap downloads`);
 }
 module.exports = { createHandoff, finalizeDemo, publishHandoff, logCollectionStatus };

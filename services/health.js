@@ -129,6 +129,7 @@ async function gatherHealth(client, env = process.env) {
     cores: os.cpus().length,
   };
 
+  out.hltv = require("./hltvLifecycle").health();
   return out;
 }
 
@@ -148,6 +149,12 @@ function formatDiscord(h) {
   if (h.hampalyzer) lines.push(`• Hampalyzer: ${h.hampalyzer.ok ? `✅ ${h.hampalyzer.status} (${h.hampalyzer.ms}ms)` : `❌ ${h.hampalyzer.error}`}`);
   if (h.db) lines.push(`• DB: ${Object.entries(h.db).map(([k, v]) => `${k}:${v}`).join(" • ")}`);
   if (h.disk) lines.push(`• Disk: ${typeof h.disk === "string" ? h.disk : JSON.stringify(h.disk)}`);
+  for (const disk of h.hltv || []) {
+    const usage = Number.isFinite(disk.percent)
+      ? `${disk.percent.toFixed(1)}% used, ${(disk.available / 2 ** 30).toFixed(2)} GiB free`
+      : "disk unavailable";
+    lines.push(`• HLTV ${disk.server}: ${usage} · ${disk.pending} pending (${disk.bytes ?? "unknown"} bytes) · failed downloads ${disk.downloads}, cleanups ${disk.deletions}`);
+  }
   if (h.cpu) lines.push(`• CPU: load ${h.cpu.load.join(", ")} • cores ${h.cpu.cores}`);
 
   return lines.join("\n");

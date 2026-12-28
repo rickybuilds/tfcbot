@@ -1,6 +1,6 @@
 // services/autoRecap.js
 "use strict";
-const { fetchAndZipRecentDemos, cleanupResult } = require("./hltvFetch");
+const { cleanupResult } = require("./hltvFetch");
 const { sendRecapWithDemos } = require("./discordUpload");
 const { startVoiceBots, stopVoiceBots } = require("../services/voiceManager");
 const fs = require("fs");
@@ -1109,7 +1109,8 @@ try {
   let zipResult = null;
   const hltvServerKey = a.serverKey;
   try {
-    zipResult = await fetchAndZipRecentDemos({
+    zipResult = await require("./hltvLifecycle").collect({
+      channel: config.channels.logs,
       matchId: a.matchId,
       mapName: mapNow,
       lookback: 12,
@@ -1211,6 +1212,7 @@ await sendRecapWithDemos(client, logsChannel, {
   hampalyzer: { url: hampUrl || null },
   replayRounds,
   mentionRoles: null,
+  jobId: zipResult?.jobId,
   zipPath: zipResult?.zipPath || null, // ✅ passes HLTV zip if available, else null
 });
 

@@ -203,7 +203,7 @@ function register(reg, deps) {
 if (!isAuto) {
   try {
     const { downloadAndUploadLogs } = require("../services/hldsTransfer");
-    const { fetchAndZipRecentDemos, cleanupResult } = require("../services/hltvFetch");
+    const { cleanupResult } = require("../services/hltvFetch");
     const { sendRecapWithDemos } = require("../services/discordUpload");
     const { determineServerKey } = require("../services/autoRecap");
 
@@ -248,7 +248,8 @@ if (!isAuto) {
     });
 
     // 🟦 1️⃣ Fetch HLTV demos
-    const zipResult = await fetchAndZipRecentDemos({
+    const zipResult = await require("../services/hltvLifecycle").collect({
+      channel: config.channels.logs,
       matchId,
       mapName: mapNow,
       lookback: 12,
@@ -287,6 +288,7 @@ if (!isAuto) {
     // 🟧 3️⃣ Upload demos (silent, no chat posts)
     if (zipResult?.zipPath) {
       await sendRecapWithDemos(message.client, config.channels.logs, {
+        jobId: zipResult?.jobId,
         zipPath: zipResult.zipPath,
         matchInfo: {
           matchId,

@@ -80,6 +80,7 @@ console.log(`[sendRecapWithDemos] ✅ Server detected: ${server}`);
       ).setTimestamp();
     await ch.send({ content: mentionRoles || null, embeds: [embed] });
     if (options.zipPath && fs.existsSync(options.zipPath)) {
+      if (options.jobId) return require("./hltvLifecycle").deliver(options.jobId, ch);
       await ch.send({ files: [new AttachmentBuilder(options.zipPath)] });
     }
     return;
@@ -115,6 +116,7 @@ console.log(`[sendRecapWithDemos] ✅ Server detected: ${server}`);
 
   // 📎 Optional attachment
   if (options.zipPath && fs.existsSync(options.zipPath)) {
+    if (options.jobId) return require("./hltvLifecycle").deliver(options.jobId, ch);
     const attachment = new AttachmentBuilder(options.zipPath);
     await ch.send({ files: [attachment] });
   } else {
