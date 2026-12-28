@@ -28,7 +28,7 @@ function fixture(t) {
   Object.assign(process.env, env);
   const registry = new Database(env.HLTV_REGISTRY_DB);
   registry.exec(
-    "CREATE TABLE hltv_demos(server,match_id,storage_key,filename,size_bytes,sha256,file_status,round_id)",
+    "CREATE TABLE hltv_demos(server,match_id,storage_key,filename,size_bytes,sha256,file_status,round_id,map)",
   );
   const servers = require("../config/rcon");
   servers.new = {};
@@ -85,7 +85,7 @@ function fixture(t) {
         const j = JSON.parse(row.data);
         for (const r of j.files)
           registry
-            .prepare("INSERT INTO hltv_demos VALUES(?,?,?,?,?,?,?,?)")
+            .prepare("INSERT INTO hltv_demos VALUES(?,?,?,?,?,?,?,?,'test')")
             .run(
               j.server,
               j.matchId,
@@ -122,7 +122,7 @@ function fixture(t) {
     },
     end: async () => {},
     list: async (dir) => [
-      { name, size: data.length, modifyTime: 1000 },
+      { name, size: data.length, modifyTime: 1000, type: "-" },
       { name: "unknown.dem", size: 1 },
     ],
     lstat: stat,
@@ -312,12 +312,21 @@ test("disk reading, persisted cooldown and recovery use health channel", async (
       this.sftp = {
         ext_openssh_statvfs(dir, cb) {
           assert.equal(dir, "folder");
-          cb(null, { f_blocks: 100, f_bfree: free, f_bavail: free, f_frsize: 4096 });
+          cb(null, {
+            f_blocks: 100,
+            f_bfree: free,
+            f_bavail: free,
+            f_frsize: 4096,
+          });
         },
       };
     }
   }
-  const client = { channels: { fetch: async () => ({ send: async m => notices.push(m.content) }) } };
+  const client = {
+    channels: {
+      fetch: async () => ({ send: async (m) => notices.push(m.content) }),
+    },
+  };
   const run = () => life.sweep("new", client, false, Transport);
   assert.equal((await run()).available, 12288);
   life.close();
@@ -327,4 +336,130 @@ test("disk reading, persisted cooldown and recovery use health channel", async (
   assert.equal(notices.length, 2);
   assert.match(notices[0], /CRITICAL/);
   assert.match(notices[1], /RECOVERED/);
+});
+
+test("automatic history paginates, verifies individual entries and never queues or mutates", async (t) => {
+  const x = fixture(t);
+  const saved = process.env.LOGS_CHANNEL_ID;
+  process.env.LOGS_CHANNEL_ID = channel;
+  t.after(() => {
+    if (saved) process.env.LOGS_CHANNEL_ID = saved;
+    else delete process.env.LOGS_CHANNEL_ID;
+  });
+  const a = await life.collect(x.opts);
+  x.register();
+  x.sql("DELETE FROM jobs RETURNING id");
+  x.sql("DELETE FROM sources RETURNING source");
+  const zip = fs.readFileSync(a.zipPath);
+  const attachment = {
+    filename: "hltv_test_123.zip",
+    size: zip.length,
+    url:
+      "https://cdn.discordapp.com/attachments/" + channel + "/123/archive.zip",
+  };
+  const { discover } = require("../services/hltvDiscordHistory");
+  const msg = {
+    id: channel,
+    channel_id: channel,
+    author: { id: channel },
+    timestamp: new Date().toISOString(),
+    attachments: [attachment],
+  };
+  let page = 0,
+    requests = 0;
+  const rest = {
+    get: async (route, opts) => {
+      if (route === "/users/@me") return { id: channel };
+      assert.equal(route, "/channels/" + channel + "/messages");
+      if (page++ === 0)
+        return Array.from({ length: 100 }, (_, i) => ({
+          ...msg,
+          id: String(BigInt(channel) + BigInt(i + 1)),
+          author: { id: "other" },
+        }));
+      assert.equal(opts.query.get("before"), String(BigInt(channel) + 1n));
+      return [msg];
+    },
+  };
+  t.mock.method(global, "fetch", async () => {
+    requests++;
+    return new Response(zip, {
+      headers: { "content-length": String(zip.length) },
+    });
+  });
+  const inventory = new Map();
+  await life.sweep("new", null, true, Sftp, { inventory });
+  const files = inventory.get("new");
+  assert.equal(files.length, 1);
+  const history = await discover(rest, channel, files, life.safeName, () => {});
+  assert.equal(requests, 1);
+  assert.equal(history.errors, 0);
+  const run = async (server, scan = history) => {
+    const stats = { server, bytes: 0 };
+    await life.verifyHistory(stats, files, scan, Sftp);
+    return stats;
+  };
+  assert.equal((await run("new")).bytes, x.data.length);
+  const missing = await run("other");
+  assert.equal(missing.discordMatches, 1);
+  assert.equal(missing.bytes, 0);
+  assert.equal(
+    (
+      await run("new", {
+        lookup: (f) => history.lookup(f).concat(history.lookup(f)),
+      })
+    ).bytes,
+    0,
+  );
+  x.data[901]++;
+  assert.equal((await run("new")).discordMatches, 0);
+  assert.equal(x.deleted(), 0);
+  assert.equal(x.posts, 0);
+  assert.equal(x.sql("SELECT * FROM jobs").length, 0);
+  assert.equal(x.sql("SELECT * FROM sources").length, 0);
+  assert.ok(fs.existsSync(a.zipPath));
+});
+
+test("automatic history rejects unreadable, webhook and off-CDN ZIPs", async (t) => {
+  const { discover } = require("../services/hltvDiscordHistory");
+  const msg = {
+    channel_id: channel,
+    author: { id: channel },
+    timestamp: new Date().toISOString(),
+  };
+  const zip = {
+    filename: "hltv_test_123.zip",
+    size: 3,
+    url:
+      "https://cdn.discordapp.com/attachments/" + channel + "/123/archive.zip",
+  };
+  const rest = {
+    get: async (route) =>
+      route === "/users/@me"
+        ? { id: channel }
+        : [
+            { ...msg, id: channel, attachments: [zip] },
+            {
+              ...msg,
+              id: "123456789012345679",
+              webhook_id: "1",
+              attachments: [zip],
+            },
+            {
+              ...msg,
+              id: "123456789012345680",
+              attachments: [{ ...zip, url: "https://example.org/anything" }],
+            },
+          ],
+  };
+  let requests = 0;
+  t.mock.method(global, "fetch", async () => {
+    requests++;
+    return new Response("bad", { headers: { "content-length": "3" } });
+  });
+  const f = { name: "a-test.dem", size: 123, modifyTime: 1 };
+  const history = await discover(rest, channel, [f], life.safeName, () => {});
+  assert.equal(requests, 1);
+  assert.equal(history.errors, 2);
+  assert.deepEqual(history.lookup(f), []);
 });

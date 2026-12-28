@@ -20,7 +20,8 @@
     "rcon-client": "^4.2.5",
     "sqlite3": "^5.1.7",
     "ssh2-sftp-client": "^12.0.1",
-    "uuid": "^13.0.0"
+    "uuid": "^13.0.0",
+    "yauzl": "3.4.0"
   },
   "name": "tfcbot",
   "version": "1.0.0",

@@ -51,3 +51,20 @@ node services/hltvLifecycle.js --queue-receipts /private/receipts.json
 ## Rollback
 
 Set HLTV_CLEANUP_PAUSED=true and reload the bot environment to stop new deletions. Allow in-flight operations to settle. Back up the ledger, registry and retained storage before reverting bot files. Preserve staged filenames and the ledger for reconciliation. A code rollback cannot restore deleted remote files. If needed, restore from the verified central copy to an unused name only after checking for new recordings. Do not restart game servers, delete central evidence or run an age-based purge.
+
+## Automatic Discord history check
+
+Run from the bot directory so dotenv loads the production configuration. The bot needs View Channel and Read Message History on LOGS_CHANNEL_ID. Use the same Discord bot that sent the original attachments. The history scanner needs yauzl 3.4.0 from the lockfile.
+
+~~~sh
+node services/hltvLifecycle.js --dry-run --discord-history
+~~~
+
+The read-only scan lists untracked regular demos across registered servers, then pages through the logs channel once, newest first. It stops two days before the oldest candidate modification time. Append --full-history for restored files or unreliable timestamps. This can download many older ZIPs. It checks the authenticated bot's single HLTV ZIP posts, reads up to two demo entries per archive in memory, and compares each candidate by exact filename, length and SHA-256. It never extracts files, sends messages, creates jobs or deletes demos. The history flag is rejected in queue mode.
+
+- discordMatches counts finalized remote demos with one matching Discord attachment. A duplicate match is ambiguous.
+- historyVerified additionally requires one available registry row, matching server and map where recorded, and the same hash in private storage.
+- verifiedReclaimableGiB includes verified history and any eligible previously tracked cleanup jobs. The historical scan is a report only. Do not use the count as a deletion list.
+- preserved events give a reason per unmatched candidate. An unreadable archive produces archive_unreadable and exit status 2 after the report. A missing or inaccessible channel can prevent the scan. Check permissions and retry before drawing conclusions from partial coverage.
+
+The automatic check supersedes the need for manual message IDs during investigation. The explicit receipt queue above remains separate and uses stricter whole-archive checks.

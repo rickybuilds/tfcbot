@@ -503,6 +503,12 @@ async function sweep(
       );
       stats.remote = files.length;
       stats.remoteBytes = files.reduce((total, file) => total + file.size, 0);
+      if (legacy.inventory) {
+        legacy.inventory.set(
+          server,
+          files.filter((f) => !known.has(f.name) && f.type === "-"),
+        );
+      }
       const hints = legacy.hints || [];
       for (const hint of hints) {
         try {
@@ -531,7 +537,8 @@ async function sweep(
         }
       }
       for (const f of files)
-        if (!known.has(f.name)) log(stats, "no_receipt", { file: f.name });
+        if (!legacy.inventory && !known.has(f.name))
+          log(stats, "no_receipt", { file: f.name });
     }
     for (const j of jobs) {
       if (j.state !== "cleanup") continue;
@@ -569,6 +576,7 @@ function start(client) {
   }
 }
 module.exports = {
+  verifyHistory,
   health: () => [...latest.values()],
   sourcePath,
   start,
@@ -589,7 +597,7 @@ module.exports = {
 };
 if (require.main === module) {
   require("dotenv").config();
-  runCli(process.argv[2], process.argv[3]).catch((e) => {
+  runCli(process.argv[2], process.argv[3], process.argv[4]).catch((e) => {
     console.error(e.reason || "reconciliation_failed");
     process.exitCode = 1;
   });
@@ -728,13 +736,127 @@ function queueHistorical(j) {
       );
   })();
 }
-async function runCli(mode, file) {
+async function verifyHistory(
+  stats,
+  files,
+  history,
+  Transport = require("ssh2-sftp-client"),
+) {
+  const { server } = stats;
+  const cfg = fetcher.getSftpConfig(server);
+  const s = new Transport();
+  stats.discordMatches = 0;
+  stats.historyVerified = 0;
+  let registry;
+  try {
+    if (!files.length) return;
+    await fetcher.connect(s, cfg);
+    if (env.HLTV_REGISTRY_DB && fs.existsSync(env.HLTV_REGISTRY_DB))
+      registry = new Database(env.HLTV_REGISTRY_DB, {
+        readonly: true,
+        fileMustExist: true,
+      });
+    for (const f of files) {
+      try {
+        safeName(f.name);
+        const candidates = history.lookup(f);
+        check(candidates.length, "no_discord_candidate");
+        const { p } = await sourcePath(s, cfg.hltvDir, f.name);
+        const st = await s.lstat(p);
+        check(
+          sameStat(st, f) &&
+            st.size <= 268435456 &&
+            f.modifyTime > 0 &&
+            Date.now() - f.modifyTime >= 60000,
+          "active_or_changed",
+        );
+        const snap = await probeRemoteDemo(s, p, null);
+        check(snap.finalized && sameStat(snap, f), "not_finalized");
+        const sha = await hash(s.createReadStream(p));
+        const after = await s.lstat(p);
+        check(after.isFile && sameStat(after, f), "source_changed");
+        const hits = candidates.filter((c) => c.sha === sha);
+        check(hits.length > 0, "discord_hash_mismatch");
+        check(hits.length === 1, "ambiguous_delivery");
+        const [receipt] = hits;
+        stats.discordMatches++;
+        log(stats, "discord_verified", {
+          file: f.name,
+          message: receipt.message,
+          sha,
+        });
+        check(registry && env.HLTV_STORAGE_ROOT, "registry_unavailable");
+        const rows = registry
+          .prepare(
+            `SELECT match_id,storage_key,map FROM hltv_demos
+          WHERE server=? AND filename=? AND sha256=? AND size_bytes=? AND file_status='available'`,
+          )
+          .all(server, f.name, sha, f.size);
+        check(
+          rows.length === 1,
+          rows.length ? "ambiguous_registry" : "central_record_missing",
+        );
+        const [row] = rows;
+        check(
+          row.match_id &&
+            (!row.map || row.map.toLowerCase() === snap.map.toLowerCase()),
+          "registry_mismatch",
+        );
+        const root = fs.realpathSync(env.HLTV_STORAGE_ROOT);
+        const local = path.resolve(root, row.storage_key);
+        check(
+          local.startsWith(root + path.sep) &&
+            fs.realpathSync(local) === local &&
+            (await hashFile(local)) === sha,
+          "central_mismatch",
+        );
+        const job = {
+          server,
+          root,
+          matchId: row.match_id,
+          channel: env.LOGS_CHANNEL_ID,
+          ...receipt,
+        };
+        retained(job, {
+          ...f,
+          local,
+          sha,
+          downloaded: fs.statSync(local).mtimeMs,
+        });
+        stats.historyVerified++;
+        stats.bytes += f.size;
+        log(job, "historical_verified", {
+          file: f.name,
+          message: receipt.message,
+          bytes: f.size,
+        });
+      } catch (e) {
+        log(stats, "preserved", {
+          file: f.name,
+          reason: e.reason || "verification_unavailable",
+        });
+      }
+    }
+  } catch {
+    stats.bytes = null;
+    log(stats, "history_unavailable");
+  } finally {
+    registry?.close();
+    await s.end().catch(() => {});
+  }
+}
+async function runCli(mode, file, extra) {
   check(
     ["--dry-run", "--queue-receipts"].includes(mode) &&
       (mode === "--dry-run" || file),
     "expected_dry_run_or_queue_receipts",
   );
-  const hints = file ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
+  const automatic = file === "--discord-history";
+  check(!automatic || mode === "--dry-run", "history_is_read_only");
+  check(!extra || (automatic && extra === "--full-history"), "invalid_option");
+  const inventory = automatic ? new Map() : null;
+  const hints =
+    file && !automatic ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
   let readMessage;
   if (hints.length) {
     const { REST, Routes } = require("discord.js");
@@ -751,19 +873,57 @@ async function runCli(mode, file) {
   const reports = await Promise.all(
     servers().map((server) =>
       sweep(server, null, true, undefined, {
+        inventory,
         hints: hints.filter((h) => h.server === server),
         readMessage,
         queue: mode === "--queue-receipts",
       }),
     ),
   );
-  const gib = (bytes) => bytes == null ? "unknown" : (bytes / 2 ** 30).toFixed(3);
-  console.table(reports.map((r) => ({
-    server: r.server,
-    demos: r.remote ?? "unknown",
-    demoGiB: gib(r.remoteBytes),
-    verifiedReclaimableGiB: gib(r.bytes),
-    freeGiB: gib(r.available),
-    used: r.percent == null ? "unknown" : r.percent.toFixed(1) + "%",
-  })));
+  if (automatic) {
+    const { REST } = require("discord.js");
+    check(
+      env.DISCORD_TOKEN && validId(env.LOGS_CHANNEL_ID),
+      "missing_discord_config",
+    );
+    const history = await require("./hltvDiscordHistory")
+      .discover(
+        new REST().setToken(env.DISCORD_TOKEN),
+        env.LOGS_CHANNEL_ID,
+        [...inventory.values()].flat(),
+        safeName,
+        (event, details) => log({}, event, details),
+        extra === "--full-history",
+      )
+      .catch((e) => {
+        throw Object.assign(new Error(), {
+          reason:
+            "discord_history_failed_" + (Number(e.status) || "check_access"),
+        });
+      });
+    if (history.errors) process.exitCode = 2;
+    await Promise.all(
+      reports
+        .filter((r) => inventory.has(r.server) && r.bytes != null)
+        .map((r) => verifyHistory(r, inventory.get(r.server), history)),
+    );
+  }
+  const gib = (bytes) =>
+    bytes == null ? "unknown" : (bytes / 2 ** 30).toFixed(3);
+  console.table(
+    reports.map((r) => ({
+      server: r.server,
+      demos: r.remote ?? "unknown",
+      ...(automatic
+        ? {
+            discordMatches: r.discordMatches ?? "unknown",
+            historyVerified: r.historyVerified ?? "unknown",
+          }
+        : {}),
+      demoGiB: gib(r.remoteBytes),
+      verifiedReclaimableGiB: gib(r.bytes),
+      freeGiB: gib(r.available),
+      used: r.percent == null ? "unknown" : r.percent.toFixed(1) + "%",
+    })),
+  );
 }
