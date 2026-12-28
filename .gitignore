@@ -206,3 +206,5 @@ parser/upstream/test/__snapshots__/parser-events.test.ts.snap
 !/test/serverVoteTimeout.test.js
 !/test/spectatorPlayback.test.js
 !/test/hltvLifecycle.test.js
+docs/translation.md
+docs/translation.md
