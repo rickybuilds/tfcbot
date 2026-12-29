@@ -1,6 +1,6 @@
 // services/autoRecap.js
 "use strict";
-const { cleanupResult } = require("./hltvFetch");
+const { setTimeout: delay } = require("node:timers/promises");
 const { sendRecapWithDemos } = require("./discordUpload");
 const { startVoiceBots, stopVoiceBots } = require("../services/voiceManager");
 const fs = require("fs");
@@ -1101,29 +1101,24 @@ const resolvedKey = a.serverKey;
 const resolvedName = rconCfg[resolvedKey]?.name || resolvedKey.toUpperCase();
 console.log(`[autoRecap] Building embed for ${a?.matchId} on ${resolvedKey.toUpperCase()} (${resolvedName})`);
 
-// ----- begin: demo + logs upload helper (demos first) -----
+// Let HLTV close its files while the game logs flush independently.
 try {
-  // 🟦 1️⃣ Fetch demos first (so they’re captured before logs upload)
-  await new Promise(r => setTimeout(r, 3000)); // short buffer to let HLTV close files
-
-  let zipResult = null;
-  const hltvServerKey = a.serverKey;
-  try {
-    zipResult = await require("./hltvLifecycle").collect({
-      channel: config.channels.logs,
+  const serverKey = a.serverKey;
+  const started = Date.now();
+  const demos = delay(3000)
+    .then(() => require("./hltvLifecycle").collect({
+      channel: logsChannel,
       matchId: a.matchId,
       mapName: mapNow,
       lookback: 12,
       requiredCount: 2,
-	  server: hltvServerKey, 
+      server: serverKey,
+    }))
+    .catch(error => {
+      console.warn("[autoRecap] HLTV demos fetch failed:", error.message);
+      return null;
     });
-	console.log(`[autoRecap] Fetching HLTV demos for ${hltvServerKey.toUpperCase()}`);
-    console.log("[autoRecap] HLTV demo zip:", zipResult?.zipPath);
-  } catch (fetchErr) {
-    console.warn("[autoRecap] HLTV demos fetch failed:", fetchErr?.message);
-  }
 
-  // 🟩 2️⃣ Upload logs (Hampalyzer + TFCStats)
   const logsDir = path.resolve(process.env.HL_REMOTE_LOG_DIR || "logs");
   const sortedFiles = a.files
     .slice(-8)
@@ -1139,11 +1134,7 @@ try {
     .map(x => x.f);
 
   const twoLatest = sortedFiles.slice(-2);
-    console.log("[autoRecap] uploading logs (new→old):", twoLatest);
-  await new Promise(r => setTimeout(r, 4000)); // ⏳ wait 4s for logs to flush
-
-  // ✅ NEW: detect which server to pull from
-  const serverKey = a.serverKey;
+  await delay(4000); // Allow the server to flush both logs.
   console.log(`[autoRecap] Uploading logs for ${a.matchId} on ${serverKey}`);
   console.log("[autoRecap -> discordUpload] Sending matchInfo:", {
   server: serverKey,
@@ -1186,70 +1177,6 @@ try {
   } catch (dbErr) {
     console.error("[autoRecap] Failed to save recap info:", dbErr);
   }
-
- 
-  // 🟧 4️⃣ Send embed + demos zip (if available)
-if (zipResult && zipResult.zipPath && fs.existsSync(zipResult.zipPath)) {
-  const stats = fs.statSync(zipResult.zipPath);
-  const sizeBytes = stats.size || 0;
-  const maxAttach = 50 * 1024 * 1024; // 50 MB Discord limit
-
-  if (sizeBytes <= maxAttach) {
-    // small delay to ensure file is closed properly
-    await new Promise(r => setTimeout(r, 1000));
-
-    // 🧩 Always send recap using the shared upload helper
-await sendRecapWithDemos(client, logsChannel, {
-  matchInfo: {
-    map: mapNow,
-    scoreBlue: totalBlue,
-    scoreRed: totalRed,
-    winner: winner.toUpperCase(),
-    matchId: a.matchId,
-    server: serverKey, // ✅ ensures it’s always passed
-  },
-  tfcstats: { url: tfcUrl || null },
-  hampalyzer: { url: hampUrl || null },
-  replayRounds,
-  mentionRoles: null,
-  jobId: zipResult?.jobId,
-  zipPath: zipResult?.zipPath || null, // ✅ passes HLTV zip if available, else null
-});
-
-    // ✅ cleanup after sending
-    setTimeout(() => {
-      try { cleanupResult(zipResult); } catch (e) {}
-    }, 5000);
-
-    clearLiveState(a.serverKey);
-    a.done = true;
-    try {
-      delivery.enqueue(a.serverKey, a.matchId);
-    } catch (error) {
-      console.error(`[replay-delivery] Could not queue ${a.matchId}:`, error.message);
-    }
-    return; // skip default embed
-
-  } else {
-    console.log(`[autoRecap] demo zip too large: ${(sizeBytes / 1024 / 1024).toFixed(2)} MB`);
-    try { cleanupResult(zipResult); } catch (e) {}
-  }
-} else {
-  console.log("[autoRecap] No demos found or zip missing.");
-
-  // ✅ Guarantee server name even for manual or fallback recaps
-  const safeServer =
-    serverKey ||
-    a?.serverKey ||
-    a?.serverName ||
-    "east";
-
-  console.log("[autoRecap -> discordUpload] Fallback matchInfo:", {
-    server: safeServer,
-    map: mapNow,
-    matchId: a.matchId,
-  });
-
   await sendRecapWithDemos(client, logsChannel, {
     matchInfo: {
       map: mapNow,
@@ -1257,14 +1184,27 @@ await sendRecapWithDemos(client, logsChannel, {
       scoreRed: totalRed,
       winner: winner.toUpperCase(),
       matchId: a.matchId,
-      server: safeServer, // ✅ always filled
+      server: serverKey,
     },
     tfcstats: { url: tfcUrl || null },
     hampalyzer: { url: hampUrl || null },
     replayRounds,
   });
-}
+  console.log("[autoRecap] Posted logs for", a.matchId, "after", Date.now() - started, "ms");
 
+  // Only the attachment depends on the verified archive.
+  const archive = await demos;
+  if (archive?.jobId) {
+    await require("./hltvLifecycle").deliver(archive.jobId, () => client.channels.fetch(logsChannel));
+    clearLiveState(serverKey);
+    a.done = true;
+    try {
+      delivery.enqueue(a.serverKey, a.matchId);
+    } catch (error) {
+      console.error(`[replay-delivery] Could not queue ${a.matchId}:`, error.message);
+    }
+    return;
+  }
 } catch (err) {
   console.error("[autoRecap demos+logs attach] unexpected error:", err);
 }
