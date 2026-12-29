@@ -18,54 +18,7 @@ function formatTimestamp() {
 }
 
 
-// Helper to guarantee iterable arrays
-const toArr = (x) => (Array.isArray(x) ? x : x ? [x] : []);
-
-// Convert timestamp → MM/DD/YYYY
-function isoFrom(ts) {
-  const d = new Date((ts || 0) * 1000);
-  return `${String(d.getMonth() + 1).padStart(2, "0")}/${String(
-    d.getDate()
-  ).padStart(2, "0")}/${d.getFullYear()}`;
-}
-
-function mapNameOf(m) {
-  if (!m) return "Unknown";
-  if (m.map && typeof m.map === "object" && m.map.name) return m.map.name;
-  return (
-    m.mapName ??
-    m.map_name ??     // ✅ add this line
-    m.map ??
-    m?.vote?.map ??
-    m?.voting?.map ??
-    "Unknown"
-  );
-}
-
-function getTeams(m) {
-  return {
-    blue: toArr(m.blueTeam).length ? toArr(m.blueTeam) : toArr(m.blue),
-    red: toArr(m.redTeam).length ? toArr(m.redTeam) : toArr(m.red),
-  };
-}
-
-// --- Safe parse helper for blue_ids/red_ids ---
-function safeParseIds(raw) {
-  if (!raw) return [];
-  if (Array.isArray(raw)) return raw.map(String);
-  if (typeof raw !== "string") return [];
-  try {
-    // Try normal JSON first
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) return parsed.map(String);
-  } catch {}
-  try {
-    // Handle double-encoded JSON (escaped inside a string)
-    const inner = JSON.parse(JSON.parse(JSON.stringify(raw)));
-    if (Array.isArray(inner)) return inner.map(String);
-  } catch {}
-  return [];
-}
+const { teammateHistory } = require("../lib/teammateHistory");
 
 // 🔍 name-based lookup (instead of mention)
 function findPlayerIdByName(elo, query) {
@@ -89,40 +42,6 @@ function findPlayerIdByName(elo, query) {
   }
 }
 
-function userTeam(m, uid) {
-  const target = String(uid);
-
-  // ✅ Prefer DB ID arrays
-  const blueIds = safeParseIds(m.blue_ids);
-  const redIds  = safeParseIds(m.red_ids);
-
-  if (blueIds.includes(target)) return "Blue";
-  if (redIds.includes(target)) return "Red";
-
-  // Fallback for in-memory matches
-  const { blue, red } = getTeams(m);
-  const normalize = (p) => String(p?.id ?? p?.user_id ?? p?.userId ?? p ?? "");
-  const blueLegacy = blue.map(normalize);
-  const redLegacy  = red.map(normalize);
-
-  if (blueLegacy.includes(target)) return "Blue";
-  if (redLegacy.includes(target)) return "Red";
-
-  return null;
-}
-
-
-function resultForUser(m, team) {
-  const winnerRaw = m?.winner ?? m?.winningTeam ?? m?.result ?? m?.result_team ?? "";
-  const winner = String(winnerRaw).toLowerCase();
-  const teamNorm = String(team || "").toLowerCase();
-
-  if (winner.includes("tie") || winner.includes("draw")) return "Tie";
-  if (!winner || !teamNorm) return "Unknown";
-  return winner === teamNorm ? "Win" : "Loss";
-}
-
-
 module.exports = {
   name: "elowith",
   aliases: ["with", "elowpartner"],
@@ -130,7 +49,7 @@ module.exports = {
   cooldownMs: 30_000,
 
   async run(message, deps) {
-    const { elo, matchesStore, state } = deps || {};
+    const { elo } = deps || {};
 
     // ------------------ audit log ------------------
     await sendAuditLog({
@@ -164,88 +83,14 @@ module.exports = {
     partnerId = lookup.id;
     partnerName = lookup.name;
 
-    // --- Load matches
-    let allMatches = [];
+    let sharedRows;
     try {
-      if (matchesStore?.getAll) allMatches = matchesStore.getAll();
-      else if (matchesStore?.getRecent) allMatches = matchesStore.getRecent(1000);
-      else if (state?.matches) allMatches = state.matches;
-    } catch {}
-
-    const byId = new Map();
-    for (const m of toArr(allMatches)) {
-      const id = String(m?.id || m?.matchId || "");
-      if (id) byId.set(id, m);
+      sharedRows = teammateHistory(elo.db, uid, partnerId);
+    } catch (error) {
+      console.error("[elowith] history query failed:", error);
+      return message.reply("Could not load teammate Elo history.");
     }
 
-    // --- Elo rows for both players
-    let eloRows = [];
-    try {
-      eloRows = elo.db
-        .prepare(
-          `SELECT match_id, before, after, delta, ts, player_id
-           FROM rating_changes
-           WHERE player_id IN (?, ?)
-           ORDER BY ts DESC`
-        )
-        .all(uid, partnerId);
-    } catch (e) {
-      console.error("[elowith] elo query failed:", e);
-    }
-
-    // --- Group by match
-    const byMatch = new Map();
-    for (const r of eloRows) {
-      const arr = byMatch.get(r.match_id) || [];
-      arr.push(r);
-      byMatch.set(r.match_id, arr);
-    }
-
-    const sharedRows = [];
-    for (const [mid, arr] of byMatch.entries()) {
-      const ids = new Set(arr.map((r) => String(r.player_id)));
-      if (!ids.has(uid) || !ids.has(partnerId)) continue;
-
-      const r = arr.find((x) => String(x.player_id) === uid);
-      if (!r) continue;
-
-	let m = byId.get(mid);
-	if (!m) {
-	  try {
-		const row = elo.db.prepare("SELECT * FROM matches WHERE match_id = ?").get(mid);
-		if (row) m = row;
-	  } catch (err) {
-		console.warn("[elowith fallback query failed]", err);
-	  }
-	}
-	if (!m) continue;
-
-	// --- Parse team IDs safely (they're stored as JSON strings in DB)
-	const idsBlue = new Set(safeParseIds(m.blue_ids));
-	const idsRed  = new Set(safeParseIds(m.red_ids));
-
-	const sameTeam =
-	  (idsBlue.has(uid) && idsBlue.has(partnerId)) ||
-	  (idsRed.has(uid) && idsRed.has(partnerId));
-
-	if (!sameTeam) continue;
-
-
-      const team = userTeam(m, uid);
-      const result = resultForUser(m, team);
-
-      sharedRows.push({
-        matchId: mid,
-        date: isoFrom(r.ts),
-        map: mapNameOf(m),
-        result,
-        before: r.before,
-        delta: r.delta,
-        after: r.after,
-      });
-    }
-
-    // --- No shared matches
     if (!sharedRows.length) {
       const noDataMsg = `⚠️ You and **${partnerName}** have not played **on the same team** yet.`;
       if (isDM) return message.channel.send(noDataMsg);
