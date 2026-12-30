@@ -24,6 +24,7 @@ function register(reg, { config }) {
       name: "🎮 Player Commands",
       value:
         "`!add` / `++` — Join the regular pickup queue\n" +
+        "`!steal` — Take a random non-voter's spot in the last 30s of the server vote\n" +
         "`!addadl` / `++adl` / `**` — Join the ADL (Attack & Defend) queue\n" +
         "`!addoff` / `++off` — Join the next pickup as full-time offense (doesn’t fill the queue, no map vote, no Elo)\n" +
         "`!remove` / `--` — Leave the current queue\n" +
@@ -34,7 +35,10 @@ function register(reg, { config }) {
         "`!botch` — Visit the coolest dude page\n" +
         "`!selfdestruct` — Trigger the owner-only fake self-destruct prank\n" +
         "`!timeleft` — Show current map and time left on the active server\n" +  // ✅ added here
-        "`!maplist` — Shows current maplist\n" +
+        "`!maplist` — Shows current maplist\n",
+    }, {
+      name: "Player Stats & Maps",
+      value:
         "`!ranks` — Display Elo rank bands\n" +
         "`!elo` — DM you your current Elo stats\n" +
         "`!elowith <name>` — Shared Elo stats with a player\n" +

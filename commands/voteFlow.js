@@ -248,7 +248,7 @@ function eligibleStreakPlayers(players, elo) {
           try {
             const allVoted = eligible.every(uid => voted.has(uid));
             const timeLeft = Math.max(0, voteHandle.endsAt - Date.now());
-            if (allVoted && timeLeft > 10_000) {
+            if (allVoted && !voteHandle.votingExtended && timeLeft > 10_000) {
               voteHandle.endsAt = Date.now() + 10_000;
               voteHandle.notifyTimers.forEach(clearAnyTimer);
               voteHandle.notifyTimers = [];

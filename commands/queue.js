@@ -704,6 +704,25 @@ function register(reg, {
 
   // commands
   reg.set("add", (msg) => add(msg, false));
+  reg.set("steal", async message => {
+    if (String(message.channel?.id) !== String(config.channels.pickup)) return;
+    const vote = state.vote;
+    if (!vote?.steal) return message.reply("You can only steal during a server vote.");
+    const id = message.author.id;
+    if (await rejectLocked(message, id) || await rejectBanned(message, id)) return;
+    const display = message.member?.displayName || message.author.username;
+    const name = getStoredPlayerName(elo, id, display);
+    const { error, target, extended } = vote.steal(id, name);
+    if (error) return message.reply(error);
+    try { elo.getRating(id, name, { createIfMissing: true }); } catch {}
+    removeFromOffense(state, id);
+    try { adl.unvote(target); } catch {}
+    reg.persistQueueSoon?.();
+    return message.channel.send(
+      `🥷 <@${id}> stole <@${target}>'s spot! Vote now.` +
+      (extended ? " Added 10 seconds for voting only." : "")
+    );
+  });
   reg.set("remove", remove);
   reg.set("status", status);
   reg.set("clear", clear);
