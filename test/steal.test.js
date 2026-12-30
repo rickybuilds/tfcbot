@@ -26,7 +26,10 @@ test("steal swaps only missing voters and extends voting once without extending 
       return { reply, edit: async () => {}, createMessageComponentCollector: () => collector };
     },
   };
-  const steal = id => reg.get("steal")({ author: { id, username: id }, channel, reply });
+  const avatar = "https://cdn.discordapp.com/embed/avatars/1.png";
+  const steal = id => reg.get("steal")({
+    author: { id, username: id, displayAvatarURL: () => avatar }, channel, reply,
+  });
   await startVote(state, { channel }, {
     kind: "server", duration: 90, title: "Server Vote", options: [{ id: "1", name: "East" }],
   });
@@ -36,17 +39,27 @@ test("steal swaps only missing voters and extends voting once without extending 
   assert.match(posts.at(-1), /last 30/);
   t.mock.timers.tick(60000);
   assert.match(posts.at(-1).content, /!steal/);
+  assert.equal(posts.at(-1).embeds, undefined);
   await steal(ids[0]);
   assert.match(posts.at(-1), /already/);
   t.mock.timers.tick(20000);
   await steal(ids[2]);
+  const embed = posts.at(-1).embeds[0].toJSON();
+  assert.equal(embed.color, 0x9b59b6);
+  assert.equal(embed.thumbnail.url, avatar);
+  assert.match(embed.title, /Spot Stolen — \(2\/8\)/);
+  assert.ok(embed.description.includes(`<@${ids[2]}>`));
+  assert.ok(embed.description.includes(`<@${ids[1]}>`));
+  assert.doesNotMatch(embed.description, /10 seconds/);
   assert.deepEqual(resets, []);
   assert.deepEqual(vote.eligible, [ids[0], ids[2]]);
   await steal(ids[1]);
   assert.match(posts.at(-1), /back into/);
   t.mock.timers.tick(4000);
   await steal(ids[3]);
+  assert.match(posts.at(-1).embeds[0].toJSON().description, /10 seconds added/);
   await steal(ids[4]);
+  assert.doesNotMatch(posts.at(-1).embeds[0].toJSON().description, /10 seconds/);
   assert.deepEqual(resets, [16000]);
   assert.deepEqual(queue, state.queueSnapshot);
   assert.deepEqual(queue.map(p => p.id), [ids[0], ids[4]]);

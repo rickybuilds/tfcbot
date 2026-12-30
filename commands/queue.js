@@ -718,10 +718,22 @@ function register(reg, {
     removeFromOffense(state, id);
     try { adl.unvote(target); } catch {}
     reg.persistQueueSoon?.();
-    return message.channel.send(
-      `🥷 <@${id}> stole <@${target}>'s spot! Vote now.` +
-      (extended ? " Added 10 seconds for voting only." : "")
-    );
+    const emblems = queueWinEmblems(elo, [id, target]);
+    const player = uid => `${emblems.get(uid) || ""}${mention(uid)}${supporterBadge(uid)}`;
+    const embed = new EmbedBuilder()
+      .setColor(0x9b59b6)
+      .setTitle(`🥷 Spot Stolen — (${state.queue.length}/${state.MAX_PLAYERS || 8})`)
+      .setDescription([
+        `🟢 **Joined** — ${player(id)}`,
+        `🔴 **Replaced** — ${player(target)}`,
+        "",
+        "Vote now to secure your spot.",
+        ...(extended ? ["⏳ 10 seconds added for voting only."] : []),
+      ].join("\n"))
+      .setTimestamp();
+    const avatar = message.author.displayAvatarURL?.({ size: 128 });
+    if (avatar) embed.setThumbnail(avatar);
+    return message.channel.send({ embeds: [embed] });
   });
   reg.set("remove", remove);
   reg.set("status", status);
