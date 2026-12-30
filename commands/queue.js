@@ -731,8 +731,6 @@ function register(reg, {
         ...(extended ? ["⏳ 10 seconds added for voting only."] : []),
       ].join("\n"))
       .setTimestamp();
-    const avatar = message.author.displayAvatarURL?.({ size: 128 });
-    if (avatar) embed.setThumbnail(avatar);
     return message.channel.send({ embeds: [embed] });
   });
   reg.set("remove", remove);

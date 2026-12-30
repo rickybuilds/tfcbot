@@ -46,7 +46,7 @@ test("steal swaps only missing voters and extends voting once without extending 
   await steal(ids[2]);
   const embed = posts.at(-1).embeds[0].toJSON();
   assert.equal(embed.color, 0x9b59b6);
-  assert.equal(embed.thumbnail.url, avatar);
+  assert.equal(embed.thumbnail, undefined);
   assert.match(embed.title, /Spot Stolen — \(2\/8\)/);
   assert.ok(embed.description.includes(`<@${ids[2]}>`));
   assert.ok(embed.description.includes(`<@${ids[1]}>`));
