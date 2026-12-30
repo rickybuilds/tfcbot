@@ -12,6 +12,7 @@ const {
   clearAnyTimer,
 } = require("../lib/util");
 const adl = require("../lib/adl");
+const stealsLog = require("../lib/stealsLog");
 const { supporterBadge } = require("../lib/supporters");
 const { queueWinEmblems } = require("../lib/winEmblems");
 const {
@@ -712,8 +713,13 @@ function register(reg, {
     if (await rejectLocked(message, id) || await rejectBanned(message, id)) return;
     const display = message.member?.displayName || message.author.username;
     const name = getStoredPlayerName(elo, id, display);
-    const { error, target, extended } = vote.steal(id, name);
+    const { error, target, targetName, extended } = vote.steal(id, name);
     if (error) return message.reply(error);
+    try {
+      stealsLog.appendSteal({ id, name }, { id: target, name: targetName });
+    } catch (error) {
+      console.error("[steal] Failed to update steals.json", id, target, error);
+    }
     try { elo.getRating(id, name, { createIfMissing: true }); } catch {}
     removeFromOffense(state, id);
     try { adl.unvote(target); } catch {}

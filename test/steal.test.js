@@ -3,10 +3,18 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { startVote } = require("../lib/vote");
 const { register } = require("../commands/queue");
+const fs = require("node:fs");
+const path = require("node:path");
+const stealsLog = require("../lib/stealsLog");
 
 test("steal swaps only missing voters and extends voting once without extending steals", async t => {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 100000 });
   t.mock.method(require("../lib/adl"), "unvote", () => {});
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "steals-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "steals.json");
+  const { appendSteal } = stealsLog;
+  t.mock.method(stealsLog, "appendSteal", (a, b) => appendSteal(a, b, file));
   const ids = Array.from({ length: 5 }, (_, i) => "12345678901234567" + i);
   const queue = ids.slice(0, 2).map(id => ({ id, name: id }));
   const state = { queue, queueSnapshot: queue.slice() };
@@ -74,4 +82,11 @@ test("steal swaps only missing voters and extends voting once without extending 
   assert.equal(vote.votedByUser.has(ids[4]), true);
   t.mock.timers.tick(10000);
   assert.deepEqual(stops, ["timeout"]);
+  const entries = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.equal(entries.length, 3);
+  for (const [i, entry] of entries.entries()) {
+    assert.deepEqual(entry.stealer, { id: ids[i + 2], name: ids[i + 2] });
+    assert.deepEqual(entry.replaced, { id: ids[i + 1], name: ids[i + 1] });
+    assert.ok(Number.isFinite(Date.parse(entry.timestamp)));
+  }
 });
