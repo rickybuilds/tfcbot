@@ -6,7 +6,7 @@ import type Player from '../upstream/src/models/player.js';
 import type { Event } from '../upstream/src/models/event.js';
 import { trackSentries, type SentryPlayerStats } from './sentry.js';
 
-export const PARSER_VERSION = 'nn-parser-v1';
+export const PARSER_VERSION = 'nn-parser-v2';
 export interface PlayerReference { steamId: string; name: string; team: number; className?: string }
 export interface MatchEvent {
   round: number; timeSeconds: number; type: string; playerFrom?: PlayerReference; playerTo?: PlayerReference;
@@ -54,6 +54,8 @@ export async function parseLogs(files: string[], options: { matchId: string; for
   if (files.length < 1 || files.length > 2) throw new Error('Provide one or two round logs.');
   const parsed = await new Parser(...files).parseRounds(options.force);
   const diagnostics = parsed.parsing_errors.map(errors => errors?.map((error, index) => {
+    const damageLine = /^Invalid damage amount at line (\d+)\.$/.exec(error)?.[1];
+    if (damageLine) return `Log line ${damageLine}: skipped damage event with missing or invalid amount.`;
     const line = error.match(/(?:line|Line)\s*(\d+)/)?.[1];
     return line ? `Log line ${line} could not be parsed.` : `Unrecognized log event ${index + 1}.`;
   }));

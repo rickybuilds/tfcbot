@@ -158,7 +158,11 @@ export function createEventFromLine(lineNumber: number, line: string, roundState
                             }
                             break;
                         case "damaged": // For servers with custom damage stats mod.
-                            const damageAsNumber = Number(nonPlayerDataParts[2]); // damaged for <value>
+                            // NoName: a truncated final hit must not invalidate both players' totals.
+                            const amount = nonPlayerDataParts[2];
+                            if (nonPlayerDataParts[1] !== "for" || !amount || !/^[0-9]+$/.test(amount))
+                                return `Invalid damage amount at line ${lineNumber}.`;
+                            const damageAsNumber = Number(amount);
                             // Pregame end shows large self-damage values.
                             if (damageAsNumber >= 10000)
                                 return;
