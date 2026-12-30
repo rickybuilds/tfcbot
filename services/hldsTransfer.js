@@ -76,6 +76,35 @@ async function sftpConnect(serverKey = "east") {
 /* -------------------------------------------------------------------------- */
 /* 📥 Download Logs via SFTP                                                  */
 /* -------------------------------------------------------------------------- */
+// HLDS can leave a partial line on disk until the next buffer flush.
+// Check only selected rounds, never substitute an older map for an unfinished log.
+async function confirmRoundLog(sftp, remote, local) {
+  for (let attempt = 0; attempt <= 15; attempt++) {
+    if (attempt) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      await sftp.fastGet(remote, local);
+    }
+    const bytes = await fs.promises.readFile(local);
+    const text = bytes.toString("latin1");
+    const closed = /(?:^|\n)L [\d/]+ - [\d:]+: Log file closed\s*$/i.test(text);
+    const scores = /^L [\d/]+ - [\d:]+: Team "Blue" scored "\d+"/mi.test(text)
+      && /^L [\d/]+ - [\d:]+: Team "Red" scored "\d+"/mi.test(text);
+    if (!closed && !(scores && text.endsWith("\n"))) continue;
+    const stat = await sftp.stat(remote);
+    if (stat.size === bytes.length) return bytes.length;
+  }
+  throw new Error("Incomplete HLDS round log after 30s; upload withheld: " + path.basename(local));
+}
+
+// A finalized log may include the server's RCON password. Keep the original
+// bytes for the private parser, but omit command records from external uploads.
+function publicLog(file) {
+  const text = fs.readFileSync(file, "latin1");
+  const records = text.split(/(?=^L [\d/]+ - [\d:]+: )/m);
+  const safe = records.filter(record => !/^L [\d/]+ - [\d:]+: (?:Bad )?Rcon:/i.test(record));
+  return Buffer.from(safe.join(""), "latin1");
+}
+
 async function downloadLogs({ filenames, matchId, map, minKb = MIN_KB, server, maxLogs = 2 }) {
   const logLimit = maxLogs === 1 ? 1 : 2;
   const serverKey = server || "east";
@@ -165,6 +194,8 @@ async function downloadLogs({ filenames, matchId, map, minKb = MIN_KB, server, m
     }
 
     for (const e of eligible.sort((a, b) => a.fname.localeCompare(b.fname))) {
+      const bytes = await confirmRoundLog(sftp, base + "/" + e.fname, e.local);
+      e.sizeKb = Math.round(bytes / 1024);
       kept.push(`${e.fname} (${e.sizeKb}KB, map=${e.map})`);
       localPaths.push(e.local);
     }
@@ -220,7 +251,7 @@ async function uploadToHampalyzer({ paths, matchId, map, extra = {}, timeoutMs =
     const p = sorted[i];
     const original = path.basename(p);
     const renamed = `nonamepickups-R${i + 1}-${original}`;
-    form.append("logs[]", fs.createReadStream(p), renamed);
+    form.append("logs[]", publicLog(p), renamed);
   }
 
   const headers = { ...form.getHeaders() };
@@ -271,7 +302,7 @@ async function uploadToTFCStats({ paths, matchId, map, timeoutMs = 120000 }) {
   for (const p of sorted) {
     const original = path.basename(p);
     const renamed = `nonamepickups-${matchId || "unknown"}-${original}`;
-    form.append("logs[]", fs.createReadStream(p), renamed);
+    form.append("logs[]", publicLog(p), renamed);
   }
 
   try {
