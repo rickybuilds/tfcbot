@@ -14,8 +14,9 @@ function container(body) {
   assert.equal(watch.disabled, false);
   assert.equal(box.type, 17);
   assert.equal(box.components[1].type, 12);
-  assert.match(box.components[2].content, /🔵 Team 1.*🔴 Team 2/);
-  assert.doesNotMatch(box.components[2].content, /```/);
+  const roster = box.components[2].items[0];
+  assert.equal(roster.media.url, "attachment://roster.png");
+  assert.match(roster.description, /🔵 Team 1.*🔴 Team 2/s);
   return box;
 }
 
@@ -39,7 +40,7 @@ test("demo progresses without server access and keeps Join Game disabled", async
     assert.equal(box.accent_color, i === 8 ? 0x48cf95 : 0xffb64c);
     assert.ok(box.components[0].content.includes(i + "/8"));
     assert.match(box.components[0].content, /Standard • 2 MIRVs • 🔒 Server locked/);
-    assert.match(box.components[2].content, /Team 1 · Offense.*Team 2 · Defense/);
+    assert.match(box.components[2].items[0].description, /Team 1 · Offense.*Team 2 · Defense/s);
     assert.match(box.components[1].items[0].media.url, /openfire_lowgrens\.webp$/);
     assert.ok(box.components.at(-1).components[0].disabled);
     assert.deepEqual(body.allowed_mentions.parse, []);
@@ -104,7 +105,7 @@ test("live roster verifies map and Steam identity, closed matches never query", 
   const parts = container(body).components;
   assert.equal(parts.at(-1).components[0].disabled, false);
   assert.equal(parts.at(-1).components[0].url, servers.central.url);
-  assert.match(parts[2].content, /🟢 Ricky.*❔ Emilio.*⚪ Aron/s);
+  assert.match(parts[2].items[0].description, /🟢 Ricky.*❔ Emilio.*⚪ Aron/s);
   match.map = "other";
   assert.match(container(await render()).components[0].content, /Waiting for map/);
   match.live = true;

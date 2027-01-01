@@ -95,15 +95,6 @@ async function replyInfo(interaction, channel, current) {
   await interaction.reply({ content: current.info, flags: MessageFlags.Ephemeral, allowedMentions: noPing });
 }
 
-// Discord text displays have no columns. Approximate the left cell's width in ems.
-function columns(left, right, bold = false) {
-  const width = Array.from(left).reduce((n, c) => n +
-    (/[ilI.,' ]/.test(c) ? 0.26 : /[MW]/.test(c) ? 0.9 : c.codePointAt(0) > 255 ? 1.2 : 0.54), 0);
-  const gap = " ".repeat(Math.max(2, Math.round((15 - width) * 2)));
-  const format = s => bold ? "**" + s + "**" : escapeMarkdown(s);
-  return format(left) + gap + format(right);
-}
-
 async function card(m, step, servers, query, preview = {}, now = Date.now()) {
   const ids = [...m.blue, ...m.red];
   let here = [], known = new Set(), label = "Match closed";
@@ -136,18 +127,18 @@ async function card(m, step, servers, query, preview = {}, now = Date.now()) {
   if (closed) label = "Match closed";
   const color = closed ? 0x555963 : live ? 0x4295ff : ready ? 0x48cf95 : 0xffb64c;
   const player = id => {
-    if (!id) return "";
     const mark = here.includes(id) ? "🟢" : known.has(id) ? "⚪" : "❔";
-    const name = m.names[id].replace(/[\s`]+/g, " ").trim();
-    return (tracking ? mark + " " : "") + (name.length > 13 ? name.slice(0, 12) + "…" : name);
+    return { name: m.names[id].replace(/\s+/g, " ").trim().slice(0, 64), mark: tracking ? mark : "" };
   };
   const sides = m.starts === "offense" ? ["Offense", "Defense"] :
     m.starts === "defense" ? ["Defense", "Offense"] : [];
-  const rows = [columns("🔵 Team 1" + (sides.length ? " · " + sides[0] : ""),
-    "🔴 Team 2" + (sides.length ? " · " + sides[1] : ""), true)];
-  for (let i = 0; i < Math.max(m.blue.length, m.red.length); i++) {
-    rows.push(columns(player(m.blue[i]), player(m.red[i])));
-  }
+  preview.teams = [m.blue, m.red].map((ids, i) => ({
+    title: "Team " + (i + 1) + (sides.length ? " · " + sides[i] : ""),
+    players: ids.map(player)
+  }));
+  const description = preview.teams.map(({ title, players }, i) =>
+    (i ? "🔴 " : "🔵 ") + title + ": " + players.map(p => (p.mark + " " + p.name).trim()).join(", ")
+  ).join("\n").slice(0, 1000);
   const link = (label, url, enabled) => ({ type: 2, style: 5, label, url, disabled: !enabled });
   const join = server?.[1].url;
   const count = tracking && known.size ? here.length + "/" + ids.length + " connected" : "";
@@ -192,7 +183,7 @@ async function card(m, step, servers, query, preview = {}, now = Date.now()) {
     components: [{ type: 17, accent_color: color, components: [
       text("### " + title + "  ·  " + (count || label) + "\n-# " + details),
       { type: 12, items: [{ media: { url: mapUrl(m.map) }, description: m.map }] },
-      text(rows.join("\n")),
+      { type: 12, items: [{ media: { url: "attachment://roster.png" }, description }] },
       ...(tracking ? [text("-# 🟢 Connected   ⚪ Waiting   ❔ Unknown")] : []),
       ...(names ? [text("**Waiting for** " + names)] : []),
       { type: 14, divider: true, spacing: 1 },
@@ -251,11 +242,13 @@ async function main() {
     }
     const key = JSON.stringify(body);
     if (key !== p.last) {
-      const options = { body };
+      const roster = require("./invite-renderer").renderRoster(p.teams);
+      const options = { body, files: [{ name: "roster.png", data: roster, contentType: "image/png" }] };
+      body.attachments = [{ id: 0, filename: "roster.png" }];
       if (p.banner) {
         body.components[0].components[1].items[0].media.url = "attachment://banner.jpg";
-        body.attachments = [{ id: 0, filename: "banner.jpg" }];
-        options.files = [{ name: "banner.jpg", data: p.banner, contentType: "image/jpeg" }];
+        body.attachments.push({ id: 1, filename: "banner.jpg" });
+        options.files.push({ name: "banner.jpg", data: p.banner, contentType: "image/jpeg" });
       }
       if (p.message) await rest.patch(Routes.channelMessage(channel, p.message), options);
       else {
