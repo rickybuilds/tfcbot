@@ -1,6 +1,8 @@
 // commands/moderation.js
 "use strict";
 
+const { toggleDunce } = require("../lib/dunce");
+
 const { isRunner } = require("../lib/guards");
 
 const { PermissionsBitField } = require("discord.js");
@@ -43,6 +45,20 @@ const { removeFromOffense } = require("../lib/offense");
 	  const ROLE_RETURN_AFTER = config.roles.returnAfter;
 
 	  state.bannedUsers = state.bannedUsers || new Set();
+
+
+  registry.set("dunce", async (message, args = []) => {
+    if (!isAdmin(message, config)) return;
+    const id = /^<@!?(\d+)>$/.exec(args[0])?.[1];
+    const target = message.mentions?.users?.get(id);
+    if (!target) return message.channel.send("Usage: `!dunce @user <reason>`");
+    const result = toggleDunce(elo.db, id, args.slice(1).join(" ").trim());
+    if (!result) return message.channel.send("Please provide a reason of 1–120 characters.");
+    await message.channel.send({ content: "<@" + id + "> " + result, allowedMentions: { parse: [] } });
+    if ([...state.queue, ...(state.offenseQueue || [])].some(p => String(p.id) === id)) {
+      await postQueueBoard(message.channel, state, elo, privacy);
+    }
+  });
 
 	/* ---------------- !kick ---------------- */
 	registry.set("kick", async (message) => {

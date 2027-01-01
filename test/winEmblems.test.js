@@ -97,3 +97,35 @@ test("removing an ADL vote retains the player's earned emblem on the refreshed b
     assert.equal(boards[0].description, "<:Scoutold_tfc:1564293700115234856> Example");
   } finally { db.close(); }
 });
+
+test("admin dunce toggles replace custom emblems and keep reasons off teams", async t => {
+  const { db } = fixture();
+  t.after(() => db.close());
+  const id = "700890663385956393";
+  const elo = { db };
+  const state = { queue: [{ id, name: "Ricky", captain: true, adlVote: true }] };
+  const guild = { emojis: { cache: [{ name: "dunce", toString: () => "<:dunce:123>" }] } };
+  const posts = [];
+  const channel = { guild, send: async payload => posts.push(payload) };
+  const message = { channel, guild, mentions: { users: new Map([[id, { id }]]) },
+    member: { roles: { cache: new Set() } } };
+  const reg = new Map();
+  require("../commands/moderation").register(reg, { state, elo, config: { roles: { admin: "admin" } } });
+  const toggle = (...args) => reg.get("dunce")(message, [`<@${id}>`, ...args]);
+  const board = () => posts.at(-1).embeds[0].toJSON();
+  await toggle("test");
+  assert.equal(posts.length, 0);
+  message.member.roles.cache.add("admin");
+  await toggle();
+  assert.match(posts.at(-1), /provide a reason/);
+  await toggle("killing", "me", "everytime");
+  assert.equal(board().description, "<:dunce:123> [CAP] Ricky (ADL) — killing me everytime");
+  const { teamName } = require("../lib/dunce");
+  assert.equal(teamName(elo, guild, id, "Ricky"), "<:dunce:123> Ricky");
+  state.offenseQueue = state.queue.splice(0);
+  await postQueueBoard(channel, state, elo);
+  assert.equal(board().fields[0].value, "<:dunce:123> Ricky — killing me everytime");
+  await toggle();
+  assert.match(board().fields[0].value, /pepeold.* Ricky$/);
+  assert.equal(teamName(elo, guild, id, "Ricky"), "Ricky");
+});

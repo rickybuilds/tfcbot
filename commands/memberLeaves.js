@@ -3,22 +3,37 @@
 
 const { EmbedBuilder } = require("discord.js");
 
-/**
- * Logs when members leave the guild to the configured audit channel.
- * Uses config.channels.audit for target channel.
- */
-function register(client, config) {
+const { createHistory } = require("../lib/leaveHistory");
+
+function register(client, config, history = createHistory()) {
+  const { audit, request } = config.channels;
+  const destinations = [...new Set([audit, request].filter(Boolean))];
+  if (audit) client.once("clientReady", async () => {
+    try {
+      const channel = await client.channels.fetch(audit);
+      const count = await history.importAudit(channel, client.user.id);
+      console.log("[memberLeaves] Imported", count, "historical departures");
+    } catch (error) {
+      console.error("[memberLeaves] Audit import failed:", error);
+    }
+  });
+
   client.on("guildMemberRemove", async (member) => {
     try {
-      const auditId = config.channels?.audit;
-      if (!auditId) return console.warn("[memberLeaves] Missing config.channels.audit");
-
-      const channel = await member.guild.channels.fetch(auditId).catch(() => null);
-      if (!channel || !channel.isTextBased()) return;
-
+      if (!destinations.some(id => member.guild.channels.cache.has(id))) {
+        const channels = await Promise.all(destinations.map(id => member.guild.channels.fetch(id).catch(() => null)));
+        if (!channels.some(channel => channel?.guildId === member.guild.id)) return;
+      }
       const user = member.user;
       const joinedAt = member.joinedAt ? member.joinedAt.getTime() : null;
       const leftAt = Date.now();
+
+      try {
+        history.record({ guildId: member.guild.id, userId: user.id, tag: user.tag,
+          joinedAt, leftAt });
+      } catch (error) {
+        console.error("[memberLeaves] Could not save leave.json:", error);
+      }
 
       // Build readable info
       const joinedAgo = joinedAt
@@ -51,7 +66,15 @@ function register(client, config) {
         )
         .setTimestamp();
 
-      await channel.send({ embeds: [emb] });
+      await Promise.all(destinations.map(async id => {
+        try {
+          const channel = await member.guild.channels.fetch(id);
+          if (!channel?.isTextBased()) throw new Error("Missing text channel");
+          await channel.send({ embeds: [emb] });
+        } catch (error) {
+          console.error("[memberLeaves] Failed to post to", id, error);
+        }
+      }));
       console.log(`[audit] ${user.tag} left ${member.guild.name} (joined ${joinedAgo}, stayed ${stayedDays})`);
     } catch (err) {
       console.error("[memberLeaves] Error logging leave:", err);

@@ -363,7 +363,7 @@ const client = new Client({
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.DirectMessages,
   ],
-  partials: [Partials.Channel, Partials.Message, Partials.Reaction],
+  partials: [Partials.GuildMember, Partials.Channel, Partials.Message, Partials.Reaction],
 });
 
 oneVOne.attachCompletion({ client, logsChannelId: config.channels.logs });
@@ -373,6 +373,10 @@ client.persistQueueSoon = persistQueueSoon;
 // Member lifecycle hooks
 const { register: memberLeaves } = require("./commands/memberLeaves");
 memberLeaves(client, config);
+client.once("clientReady", () => {
+  require("./lib/dunce").ensureDunceEmoji(client).catch(error =>
+    console.error("[dunce] Failed to prepare application emoji:", error));
+});
 
 // now extend deps with client
 deps.client = client;

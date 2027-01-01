@@ -1,5 +1,7 @@
 "use strict";
 
+const { teamName } = require("../lib/dunce");
+
 const { isRunner } = require("../lib/guards");
 const { EmbedBuilder } = require("discord.js");
 const {
@@ -185,8 +187,8 @@ module.exports = {
         `Win% — **Blue ${odds.pctBlue}%**, **Red ${odds.pctRed}%**`
       )
       .addFields(
-        { name: "🔵 Blue Team", value: chosenIds.blue.map(id => `<@${id}>`).join("\n"), inline: true },
-        { name: "🔴 Red Team", value: chosenIds.red.map(id => `<@${id}>`).join("\n"), inline: true }
+        { name: "🔵 Blue Team", value: chosenIds.blue.map(id => teamName(elo, message.guild, id, `<@${id}>`)).join("\n"), inline: true },
+        { name: "🔴 Red Team", value: chosenIds.red.map(id => teamName(elo, message.guild, id, `<@${id}>`)).join("\n"), inline: true }
       )
       .setFooter({
         text: `Admin: ${message.author.tag} | Scenario ${scenarioNumber}/${snapshot.scenarios.length}`

@@ -1,6 +1,8 @@
 // commands/queue.js
 "use strict";
 
+const { queueName } = require("../lib/dunce");
+
 const { isRunner } = require("../lib/guards");
 
 const { EmbedBuilder } = require("discord.js");
@@ -145,7 +147,7 @@ function cleanupQueue(state, settings) {
 }
 
 /* ------------------ rendering helpers ------------------ */
-function queueLines(state, elo, privacy, emblems) {
+function queueLines(state, elo, privacy, emblems, guild) {
   if (!state.queue.length) return "_empty_";
 
   const displayQueue = state.queue.slice().sort((a, b) =>
@@ -164,9 +166,9 @@ function queueLines(state, elo, privacy, emblems) {
         false
       );
 
-      const name = `${emblems.get(String(p.id)) || ""}${p.captain ? "[CAP] " : ""}${base}${supporterBadge(p.id)}`;
+      const name = `${p.captain ? "[CAP] " : ""}${base}${supporterBadge(p.id)}`;
 
-      return p.adlVote ? `${name} (ADL)` : name;
+      return queueName(elo, guild, p.id, p.adlVote ? `${name} (ADL)` : name, emblems, Math.floor(4096 / displayQueue.length));
     } catch (e) {
       console.error("[queueLines] failed formatting", p, e);
       return mention(p.id);
@@ -174,7 +176,7 @@ function queueLines(state, elo, privacy, emblems) {
   }).join("\n");
 }
 
-function offenseLines(state, elo, privacy, emblems) {
+function offenseLines(state, elo, privacy, emblems, guild) {
   return ensureOffenseQueue(state).map(p => {
     try {
       const registeredName = getStoredPlayerName(elo, p.id, p.name);
@@ -186,7 +188,7 @@ function offenseLines(state, elo, privacy, emblems) {
         privacy,
         false
       );
-      return `${emblems.get(String(p.id)) || ""}${base}${supporterBadge(p.id)}`;
+      return queueName(elo, guild, p.id, base + supporterBadge(p.id), emblems, Math.floor(1024 / state.offenseQueue.length));
     } catch (e) {
       console.error("[offenseLines] failed formatting", p, e);
       return mention(p.id);
@@ -203,6 +205,7 @@ function adlProgress(state) {
 }
 
 async function postQueueBoard(channel, state, elo, privacy) {
+  const guild = channel.guild;
   elo = elo || state.elo;
   const emblems = queueWinEmblems(elo, [
     ...state.queue,
@@ -211,7 +214,7 @@ async function postQueueBoard(channel, state, elo, privacy) {
   const emb = new EmbedBuilder()
     .setColor(0xed4245)
     .setTitle(`Player Queue — (${state.queue.length}/${state.MAX_PLAYERS || 8})`)
-    .setDescription(queueLines(state, elo, privacy, emblems))
+    .setDescription(queueLines(state, elo, privacy, emblems, guild))
     .setTimestamp();
 
   if (state.queue.some(p => p.adlVote)) {
@@ -221,7 +224,7 @@ async function postQueueBoard(channel, state, elo, privacy) {
   if (ensureOffenseQueue(state).length) {
     emb.addFields({
       name: `Full-time Offense (${state.offenseQueue.length}) — no vote, no Elo`,
-      value: offenseLines(state, elo, privacy, emblems).slice(0, 1024),
+      value: offenseLines(state, elo, privacy, emblems, guild).slice(0, 1024),
       inline: false,
     });
   }
@@ -725,7 +728,7 @@ function register(reg, {
     try { adl.unvote(target); } catch {}
     reg.persistQueueSoon?.();
     const emblems = queueWinEmblems(elo, [id, target]);
-    const player = uid => `${emblems.get(uid) || ""}${mention(uid)}${supporterBadge(uid)}`;
+    const player = uid => queueName(elo, message.guild, uid, mention(uid) + supporterBadge(uid), emblems);
     const embed = new EmbedBuilder()
       .setColor(0x9b59b6)
       .setTitle(`🥷 Spot Stolen — (${state.queue.length}/${state.MAX_PLAYERS || 8})`)

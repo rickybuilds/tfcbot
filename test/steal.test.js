@@ -19,7 +19,11 @@ test("steal swaps only missing voters and extends voting once without extending 
   const queue = ids.slice(0, 2).map(id => ({ id, name: id }));
   const state = { queue, queueSnapshot: queue.slice() };
   const reg = new Map();
-  register(reg, { state, config: { channels: { pickup: "p" } } });
+  const db = new (require("better-sqlite3"))(":memory:");
+  t.after(() => db.close());
+  db.exec("CREATE TABLE matches (match_id TEXT, status TEXT, winner TEXT, blue_ids TEXT, red_ids TEXT)");
+  require("../lib/dunce").toggleDunce(db, ids[2], "very slow");
+  register(reg, { state, elo: { db }, config: { channels: { pickup: "p" } } });
   const posts = [], resets = [], stops = [], handlers = {};
   const collector = {
     on(event, fn) { handlers[event] = fn; },
@@ -56,7 +60,7 @@ test("steal swaps only missing voters and extends voting once without extending 
   assert.equal(embed.color, 0x9b59b6);
   assert.equal(embed.thumbnail, undefined);
   assert.match(embed.title, /Spot Stolen — \(2\/8\)/);
-  assert.ok(embed.description.includes(`<@${ids[2]}>`));
+  assert.ok(embed.description.includes(`<@${ids[2]}> — very slow`));
   assert.ok(embed.description.includes(`<@${ids[1]}>`));
   assert.doesNotMatch(embed.description, /10 seconds/);
   assert.deepEqual(resets, []);

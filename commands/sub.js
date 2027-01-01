@@ -1,6 +1,8 @@
 //commands/sub.js
 "use strict";
 
+const { teamName } = require("../lib/dunce");
+
 const { isAdmin, isRunner } = require("../lib/guards");
 const {
   buildTeamObjects,
@@ -432,12 +434,12 @@ if (queueBefore !== state.queue.length) {
 		fields: [
 		  {
 			name: `Team 1 🔵 — Join BLUE (${team1Starts})`,
-			value: rebuiltBlue.map(p => p.name).join("\n") || "_empty_",
+			value: rebuiltBlue.map(p => teamName(elo, message.guild, p.id, p.name)).join("\n") || "_empty_",
 			inline: true,
 		  },
 		  {
 			name: `Team 2 🔴 — Join RED (${teamStartPlan.team2Starts})`,
-			value: rebuiltRed.map(p => p.name).join("\n") || "_empty_",
+			value: rebuiltRed.map(p => teamName(elo, message.guild, p.id, p.name)).join("\n") || "_empty_",
 			inline: true,
 		  },
 		],

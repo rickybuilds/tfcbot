@@ -1,6 +1,8 @@
 // commands/voteFlow.js
 "use strict";
 
+const { teamName } = require("../lib/dunce");
+
 const fs = require("fs");
 const path = require("path");
 const { EmbedBuilder } = require("discord.js");
@@ -672,7 +674,7 @@ async function finalizeMatch(
   if (captainMode) {
     try {
       await channel.send("👑 **Captain mode activated.** The captains will play blind Rock Paper Scissors to decide who picks first.");
-      captainDraft = await runCaptainDraft({ channel }, canonicalPlayers, { cancelToken });
+      captainDraft = await runCaptainDraft({ channel }, canonicalPlayers, { cancelToken, elo });
     } catch (err) {
       const wasCanceled = Boolean(cancelToken?.cancelled);
       if (wasCanceled) {
@@ -727,16 +729,18 @@ async function finalizeMatch(
     blue: offenseAssignment.blue.map(toOffensePlayer),
     red: offenseAssignment.red.map(toOffensePlayer),
   };
+  const rosterName = (p, rank) => teamName(elo, channel.guild, p.id,
+    formatPlayerName(state, elo, p.id, p.name, privacy, rank) || mention(p.id));
   const offenseLines = team => offense[team].map(p =>
-    `⚔️ ${formatPlayerName(state, elo, p.id, p.name, privacy, false) || mention(p.id)} *(full-time offense, no Elo)*`
+    `⚔️ ${rosterName(p, false)} *(full-time offense, no Elo)*`
   );
 
   const blueList = [
-    ...bal.blue.map(p => formatPlayerName(state, elo, p.id, p.name, privacy, true) || mention(p.id)),
+    ...bal.blue.map(p => rosterName(p, true)),
     ...offenseLines("blue"),
   ].join("\n") || "_none_";
   const redList = [
-    ...bal.red.map(p => formatPlayerName(state, elo, p.id, p.name, privacy, true) || mention(p.id)),
+    ...bal.red.map(p => rosterName(p, true)),
     ...offenseLines("red"),
   ].join("\n") || "_none_";
 
