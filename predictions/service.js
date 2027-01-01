@@ -117,10 +117,11 @@ class PredictionsService {
   }
   trackMissingPlayer(m,player) {
     if(!player||m.phase==="live"){this.joinReminders.delete(m.id);return;}
-    const now=this.clock(),previous=this.joinReminders.get(m.id);
+    const now=this.clock();
+    let previous=this.joinReminders.get(m.id);
     if(previous?.player!==player){
-      this.joinReminders.set(m.id,{player,serverKey:m.snapshot.serverKey,due:now+60000});
-      return;
+      previous={player,serverKey:m.snapshot.serverKey,due:now};
+      this.joinReminders.set(m.id,previous);
     }
     if(now<previous.due||!m.channel_id||!this.client)return;
     previous.due=now+30000;
@@ -142,7 +143,7 @@ class PredictionsService {
       const ids=[...m.snapshot.blueIds,...m.snapshot.redIds];
       const {here,allPresent}=rosterPresence(ids,m.snapshot.steamIdsByDiscordId,this.presence.get(serverKey));
       const mapReady=sameMap(this.presence.state(serverKey).mapName,m.snapshot.mapName);
-      if(authoritative)this.trackMissingPlayer(m,mapReady&&here.length===7?ids.find(id=>!here.includes(id)):null);
+      if(authoritative)this.trackMissingPlayer(m,here.length===7?ids.find(id=>!here.includes(id)):null);
       if(mapReady&&allPresent){
         if(!authoritative)return this.reconcileServer(serverKey);
         this.rosterNotices.delete(m.id);
@@ -161,7 +162,7 @@ class PredictionsService {
     if(!m||m.snapshot.serverKey!==serverKey||!["open","countdown"].includes(m.state))return;
     const now=this.clock();
     this.joinReminders.delete(m.id);
-    this.rosterSchedules.set(serverKey,{requestedAt:now,notBefore:now+15000,nextAt:now+15000});
+    this.rosterSchedules.set(serverKey,{notBefore:now+15000,nextAt:now+15000});
     this.knownServers.delete(serverKey);
     this.presence.beginQuery(serverKey); // Invalidate a response from before the restart.
   }
@@ -218,8 +219,8 @@ class PredictionsService {
     this.inflight.set(serverKey,work);try{return await work;}finally{
       this.inflight.delete(serverKey);
       if(this.rosterSchedules.get(serverKey)===schedule){
-        const now=this.clock(),twoMinutes=schedule?.requestedAt!=null?schedule.requestedAt+120000:null;
-        let nextAt=twoMinutes!=null?(now<twoMinutes?twoMinutes:now+60000):now+15000;
+        const now=this.clock();
+        let nextAt=now+15000;
         for(const reminder of this.joinReminders.values())if(reminder.serverKey===serverKey)
           nextAt=Math.min(nextAt,now+15000,reminder.due>now?reminder.due:Infinity);
         this.rosterSchedules.set(serverKey,{...schedule,nextAt});

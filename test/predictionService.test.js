@@ -107,14 +107,14 @@ test("persistent roster failure bounds each retry burst and keeps waiting withou
  assert.equal(calls,3);assert.equal(waits,2);assert.equal(s.store.market(m.id).state,"open");
  assert.equal(s.store.market(m.id).closes_at,null);assert.equal(s.knownServers.has("east"),false);
 });
-test("accepted restart checks at 15 seconds, two minutes and minute intervals; eight arrivals still get two full minutes",async t=>{
+test("accepted restart checks every 15 seconds; eight arrivals still get two full minutes",async t=>{
  const {s,snapshot,time}=setup(t),m=s.onMatchFinalized(snapshot),query=s.queryServerRoster;let here=false,calls=0;
  s.queryServerRoster=async key=>{calls++;return here?query(key):{complete:true,mapName:"shutdown2",steamIds:[]};};
  s.onRestartRequested({matchId:snapshot.matchId,serverKey:"east"});
  time(15999);await s.reconcileServer("east");await s.pollRosters();assert.equal(calls,0);
  time(16000);await s.pollRosters();assert.equal(calls,1);assert.equal(s.store.market(m.id).closes_at,null);
- time(120999);await s.pollRosters();assert.equal(calls,1);
- time(121000);await s.pollRosters();assert.equal(calls,2);
+ time(30999);await s.pollRosters();assert.equal(calls,1);
+ time(31000);await s.pollRosters();assert.equal(calls,2);
  time(181000);await s.pollRosters();assert.equal(calls,3);assert.equal(s.store.market(m.id).state,"open");
  time(301000);here=true;await s.pollRosters();assert.equal(calls,4);
  assert.equal(s.store.market(m.id).closes_at,421000);
@@ -163,25 +163,24 @@ test("open card identifies unmatched players without pinging and clears stale no
  roster.mapName="shutdown2";await s.reconcileServer("east");
  assert.match(card().content,/Predictions close/);assert.doesNotMatch(card().content,/Roster detected|Waiting for/);
 });
-test("7/8 reminders require a minute for the same player, repeat every 30s and stop at eight",async t=>{
+test("7/8 reminders ping immediately before map load, repeat every 30s and stop at eight",async t=>{
  const {s,snapshot,time}=setup(t),m=s.onMatchFinalized(snapshot),sent=[];
  s.bindMessage(m.id,{channelId:"channel",id:"message"});
  s.refreshCard=()=>{};
  s.client={channels:{fetch:async()=>({send:async payload=>sent.push(payload)})}};
  const ids=Object.values(snapshot.steamIdsByDiscordId).flat();
  let missing=1;
- s.queryServerRoster=async()=>({complete:true,mapName:"shutdown2",steamIds:ids.filter((_,i)=>i!==missing)});
+ s.queryServerRoster=async()=>({complete:true,mapName:"2fort",steamIds:ids.filter((_,i)=>i!==missing)});
  s.onRestartRequested({matchId:snapshot.matchId,serverKey:"east"});
  time(16000);await s.pollRosters();
+ assert.deepEqual(sent[0].allowedMentions,{parse:[],users:["1"]});
  missing=2;time(31000);await s.pollRosters();
- time(76000);await s.pollRosters();assert.equal(sent.length,0);
- time(91000);await s.pollRosters();assert.equal(sent.length,1);
- assert.deepEqual(sent[0].allowedMentions,{parse:[],users:["2"]});
- assert.match(sent[0].content,/<@2>/);
- time(120999);await s.reconcileServer("east");assert.equal(sent.length,1);
- time(121000);await s.pollRosters();assert.equal(sent.length,2);
- missing=-1;time(151000);await s.pollRosters();
- assert.equal(sent.length,2);assert.equal(s.store.market(m.id).state,"countdown");
+ assert.deepEqual(sent[1].allowedMentions,{parse:[],users:["2"]});
+ assert.match(sent[1].content,/<@2>/);
+ time(60999);await s.reconcileServer("east");assert.equal(sent.length,2);
+ time(61000);await s.pollRosters();assert.equal(sent.length,3);
+ missing=-1;time(91000);await s.pollRosters();
+ assert.equal(sent.length,3);assert.equal(s.store.market(m.id).state,"open");
 });
 test("failed startup accounting keeps refreshing the map and roster with betting disabled",async t=>{
  const {s,db,snapshot,time}=setup(t);
