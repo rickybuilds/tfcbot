@@ -8,6 +8,10 @@ function container(body) {
   assert.equal(body.flags, MessageFlags.IsComponentsV2);
   assert.equal(body.components.length, 1);
   const box = createComponentBuilder(body.components[0]).toJSON();
+  const watch = box.components.at(-1).components[1];
+  assert.equal(watch.label, "Watch Live");
+  assert.equal(watch.url, "https://nonamepickup.servehalflife.com/live.html");
+  assert.equal(watch.disabled, false);
   assert.equal(box.type, 17);
   assert.equal(box.components[1].type, 12);
   assert.match(box.components[3].content, /Blue Team.*Red Team/);
@@ -27,14 +31,14 @@ test("only human commands from the configured channel are accepted", () => {
   assert.equal(parse({ content: "!testinvite abcdef extra" }), null);
 });
 
-test("demo progresses without server access and keeps both links disabled", async () => {
+test("demo progresses without server access and disables only Join Game", async () => {
   for (let i = 2; i <= 8; i++) {
     const body = await card(demo(), i, {});
     const box = container(body);
     assert.equal(box.accent_color, i === 8 ? 0x48cf95 : 0xffb64c);
     assert.ok(box.components[2].content.includes(i + "/8"));
     assert.match(box.components[1].items[0].media.url, /openfire_lowgrens\.webp$/);
-    for (const button of box.components.at(-1).components) assert.ok(button.disabled);
+    assert.ok(box.components.at(-1).components[0].disabled);
     assert.deepEqual(body.allowed_mentions.parse, []);
   }
 });

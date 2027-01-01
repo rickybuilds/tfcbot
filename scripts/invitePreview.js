@@ -116,7 +116,7 @@ async function card(m, step, servers, query) {
       ...(tracking ? [text("-# 🟢 Connected   ⚪ Waiting   ❔ Unknown")] : []),
       { type: 1, components: [
         link("Join Game", join || site, Boolean(join)),
-        link("View Match", m.demo ? site : site + "/match.html?id=" + encodeURIComponent(m.id), !m.demo)
+        link("Watch Live", site + "/live.html", true)
       ] }
     ] }]
   };
