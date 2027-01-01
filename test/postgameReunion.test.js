@@ -40,23 +40,45 @@ function setup(t, duringWait = () => {}) {
       duringWait(voices, overlap);
     }
   });
-  return { run, moves, overlap, members };
+  return { run, moves, overlap, members, db };
 }
 
-test("moves everyone in the two team channels except bots", async t => {
+test("even a single match excludes unrostered people in team voice", async t => {
   const { run, moves } = setup(t);
   await run("game");
-  assert.deepEqual(moves, ["a", "b", "extra", "guest"].map(id => [id, "lobby"]));
+  assert.deepEqual(moves, ["a", "b", "extra"].map(id => [id, "lobby"]));
+});
+
+test("missing match never moves anyone", async t => {
+  const { run, moves } = setup(t);
+  await run("missing");
+  assert.deepEqual(moves, []);
+});
+
+test("uses the substituted lineup for the exact match", async t => {
+  const { db, run, moves } = setup(t);
+  db.exec(`UPDATE matches SET blue_ids='["guest"]' WHERE match_id='game'`);
+  await run("game");
+  assert.deepEqual(moves, ["b", "extra", "guest"].map(id => [id, "lobby"]));
+});
+
+test("skips players removed or assigned to another game during the delay", async t => {
+  const { db, run, moves } = setup(t, () => {
+    db.exec(`UPDATE matches SET status='completed',blue_ids='["guest"]' WHERE match_id='game';
+      INSERT INTO matches VALUES ('next','in_progress','["b"]','[]',NULL)`);
+  });
+  await run("game");
+  assert.deepEqual(moves, [["extra", "lobby"]]);
 });
 
 test("skips people who moved, disconnected or rejoined during the delay", async t => {
   const { run, moves } = setup(t, voices => {
     voices.delete("a");
     voices.get("b").channelId = "spec";
-    voices.get("guest").sessionId = "new";
+    voices.get("extra").sessionId = "new";
   });
   await run("game");
-  assert.deepEqual(moves, [["extra", "lobby"]]);
+  assert.deepEqual(moves, []);
 });
 
 for (const timing of ["before", "during"]) {
@@ -72,5 +94,5 @@ test("a failed move does not stop the remaining moves", async t => {
   const { run, moves, members } = setup(t);
   members.get("a").voice.setChannel = async () => { throw Error("simulated failure"); };
   await run("game");
-  assert.equal(moves.length, 3);
+  assert.equal(moves.length, 2);
 });

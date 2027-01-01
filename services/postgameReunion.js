@@ -21,14 +21,24 @@ function channelIds(env = process.env, read = fs.readFileSync) {
   return ids;
 }
 
-function rosterOnly(db, matchId) {
-  const other = db.prepare("SELECT 1 FROM matches WHERE status='in_progress' AND match_id<>? LIMIT 1").get(matchId);
-  if (!other) return null;
-  const row = db.prepare("SELECT blue_ids,red_ids,offense_ids FROM matches WHERE match_id=?").get(matchId);
-  if (!row) return new Set();
+function roster(row) {
   const extra = JSON.parse(row.offense_ids || "{}");
-  return new Set([...JSON.parse(row.blue_ids), ...JSON.parse(row.red_ids),
-    ...(extra.blue || []), ...(extra.red || [])].map(String));
+  const lists = [JSON.parse(row.blue_ids), JSON.parse(row.red_ids), extra.blue ?? [], extra.red ?? []];
+  if (!lists.every(Array.isArray)) throw new Error("Invalid roster for " + row.match_id);
+  return new Set(lists.flat().map(String));
+}
+
+function eligiblePlayers(db, matchId) {
+  const rows = db.prepare(`SELECT match_id,blue_ids,red_ids,offense_ids FROM matches
+    WHERE match_id=? OR status='in_progress'`).all(matchId);
+  const finished = rows.find(row => row.match_id === matchId);
+  if (!finished) return new Set();
+  const eligible = roster(finished);
+  for (const other of rows) {
+    if (other === finished) continue;
+    for (const id of roster(other)) eligible.delete(id);
+  }
+  return eligible;
 }
 
 function createReunion(client, db, { load = channelIds, wait = delay } = {}) {
@@ -48,22 +58,22 @@ function createReunion(client, db, { load = channelIds, wait = delay } = {}) {
   console.log("[reunion] Ready:", blue.id, red.id, "->", destination.id);
 
   return async function reunite(matchId) {
-    const eligible = rosterOnly(db, matchId);
+    const eligible = eligiblePlayers(db, matchId);
     const attendees = [];
     for (const voice of guild.voiceStates.cache.values()) {
-      if (!sources.has(voice.channelId) || voice.member?.user.bot || (eligible && !eligible.has(voice.id))) continue;
+      if (!eligible.has(voice.id) || !sources.has(voice.channelId) || voice.member?.user.bot) continue;
       attendees.push({ id: voice.id, channelId: voice.channelId, sessionId: voice.sessionId });
     }
     if (!attendees.length) return;
     await wait(10000);
-    const roster = eligible || rosterOnly(db, matchId);
     let moved = 0;
     for (const { id, channelId, sessionId } of attendees) {
-      if (roster && !roster.has(id)) continue;
       try {
         const member = guild.members.cache.get(id) || await guild.members.fetch(id);
         const current = guild.voiceStates.cache.get(id);
         if (member.user.bot || current?.channelId !== channelId || current.sessionId !== sessionId) continue;
+        // The lineup or another pickup may have changed during the delay or an earlier move.
+        if (!eligiblePlayers(db, matchId).has(id)) continue;
         await member.voice.setChannel(destination.id, "Postgame reunion for " + matchId);
         moved++;
       } catch (err) {
