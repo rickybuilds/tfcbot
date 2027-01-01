@@ -39,6 +39,8 @@ test("uncached member sent to both channels and repeated departures retained", a
   await leave();
   assert.equal(posts[2].id, "r");
   assert.equal(read().length, 2);
+  assert.equal(posts[0].embed.fields.at(-1).value, "1");
+  assert.equal(posts[2].embed.fields.at(-1).value, "2");
 });
 
 test("audit pagination matches live posts, ignores unrelated authors and resumes after restart", async t => {
@@ -65,7 +67,7 @@ test("audit pagination matches live posts, ignores unrelated authors and resumes
   assert.equal(posts.length, 2);
 });
 
-test("admin leaves accepts raw IDs and mentions without a member lookup and pages by guild", async t => {
+test("public !left accepts raw IDs and mentions without a member lookup and pages by guild", async t => {
   const { file } = fixture(t);
   const leaveHistory = createHistory(file);
   const userId = "123456789012345678";
@@ -82,9 +84,6 @@ test("admin leaves accepts raw IDs and mentions without a member lookup and page
   const embed = i => posts[i].embeds[0].toJSON();
   const run = (...args) => reg.get("left")(message, args);
   await run(userId);
-  assert.equal(posts.length, 0);
-  message.member.roles.cache.add("admin");
-  await run(userId);
   assert.match(embed(0).description, /26 recorded departures.*\n\n• <t:26:F>/);
   assert.equal(embed(0).description.match(/:F>/g).length, 25);
   assert.deepEqual(posts[0].allowedMentions.parse, []);
@@ -95,4 +94,58 @@ test("admin leaves accepts raw IDs and mentions without a member lookup and page
   assert.match(embed(2).description, /0 recorded departures/);
   await run("invalid");
   assert.match(posts[3], /Usage/);
+});
+
+test("returning members get a week-long nickname, restored across restarts", async t => {
+  const { file, guild, leave } = fixture(t);
+  const { markReturn, expireReturns } = require("../lib/rejoinNicknames");
+  const now = 1800000000000;
+  const week = 7 * 86400000;
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const member = { id: "123", user: {}, guild, joinedTimestamp: now, displayName: "Ricky",
+    nickname: null, async setNickname(name) { this.nickname = name; } };
+  guild.available = true;
+  guild.members = { fetch: async () => member };
+  const client = { guilds: { cache: new Map([[guild.id, guild]]) } };
+  await markReturn(member, createHistory(file));
+  assert.equal(member.nickname, null);
+  await leave();
+  await markReturn(member, createHistory(file));
+  assert.equal(member.nickname, "Ricky 🤡");
+  const restarted = createHistory(file);
+  t.mock.timers.tick(week - 1);
+  await expireReturns(client, restarted);
+  assert.equal(member.nickname, "Ricky 🤡");
+  t.mock.timers.tick(1);
+  await expireReturns(client, restarted);
+  assert.equal(member.nickname, null);
+  assert.deepEqual(createHistory(file).rejoins(), []);
+});
+
+test("a new departure cancels the old timer and expiry preserves later nickname edits", async t => {
+  const { file, guild } = fixture(t);
+  const { markReturn, expireReturns } = require("../lib/rejoinNicknames");
+  const history = createHistory(file);
+  const now = 1800000000000;
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const member = { id: "123", user: {}, guild, joinedTimestamp: now, displayName: "A".repeat(32),
+    nickname: "A".repeat(32), async setNickname(name) { this.nickname = name; } };
+  guild.available = true;
+  guild.members = { fetch: async () => member };
+  const client = { guilds: { cache: new Map([[guild.id, guild]]) } };
+  const departure = { guildId: guild.id, userId: member.id, leftAt: now - 1 };
+  history.record(departure);
+  await markReturn(member, history);
+  assert.equal(member.nickname.length, 32);
+  assert.ok(member.nickname.endsWith(" 🤡"));
+  history.record(departure);
+  assert.deepEqual(history.rejoins(), []);
+  member.nickname = "Ricky";
+  member.displayName = "Ricky";
+  await markReturn(member, history);
+  member.nickname = "Edited";
+  t.mock.timers.tick(7 * 86400000);
+  await expireReturns(client, history);
+  assert.equal(member.nickname, "Edited");
+  assert.deepEqual(history.rejoins(), []);
 });

@@ -48,7 +48,6 @@ const { removeFromOffense } = require("../lib/offense");
 
 
   registry.set("left", async (message, args = []) => {
-    if (!isAdmin(message, config)) return;
     const match = /^(?:<@!?(\d{17,20})>|(\d{17,20}))$/.exec(args[0]);
     const page = Number(args[1] ?? 1);
     if (!match || args.length > 2 || !Number.isSafeInteger(page) || page < 1) {
@@ -76,7 +75,6 @@ const { removeFromOffense } = require("../lib/offense");
   registry.set("leaves", registry.get("left"));
 
   registry.set("dunces", async (message, args = []) => {
-    if (!isAdmin(message, config)) return;
     const page = Number(args[0] ?? 1);
     const lines = dunceLines(elo.db, message.guild);
     const size = 10;

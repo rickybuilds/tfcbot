@@ -8,6 +8,7 @@ const { createHistory } = require("../lib/leaveHistory");
 function register(client, config, history = createHistory()) {
   const { audit, request } = config.channels;
   const destinations = [...new Set([audit, request].filter(Boolean))];
+  require("../lib/rejoinNicknames").register(client, history);
   if (audit) client.once("clientReady", async () => {
     try {
       const channel = await client.channels.fetch(audit);
@@ -28,9 +29,11 @@ function register(client, config, history = createHistory()) {
       const joinedAt = member.joinedAt ? member.joinedAt.getTime() : null;
       const leftAt = Date.now();
 
+      let count;
       try {
         history.record({ guildId: member.guild.id, userId: user.id, tag: user.tag,
           joinedAt, leftAt });
+        count = history.forUser(member.guild.id, user.id).length;
       } catch (error) {
         console.error("[memberLeaves] Could not save leave.json:", error);
       }
@@ -65,6 +68,8 @@ function register(client, config, history = createHistory()) {
           { name: "Stayed", value: stayedDays || "unknown", inline: true }
         )
         .setTimestamp();
+
+      if (count) emb.addFields({ name: "Total departures", value: String(count) });
 
       await Promise.all(destinations.map(async id => {
         try {

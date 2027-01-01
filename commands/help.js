@@ -29,6 +29,8 @@ function register(reg, { config }) {
         "`!addoff` / `++off` — Join the next pickup as full-time offense (doesn’t fill the queue, no map vote, no Elo)\n" +
         "`!remove` / `--` — Leave the current queue\n" +
         "`!removeoff` / `--off` — Leave full-time offense\n" +
+        "`!dunces [page]` — List current dunces and reasons\n" +
+        "`!left @user | ID [page]` — Show recorded server departures\n" +
         "`!status` — Show current queue status\n" +
         "`!notice` — Ping @TFCPlayer role when queue ≥ 5\n" +
         "`!admin` — Ping admin role for assistance\n" +
@@ -87,8 +89,6 @@ function register(reg, { config }) {
             "`!clear` — Reset queue + cancel votes\n" +
             "`!addplayer @user` / `!removeplayer @user` — Manage queue manually\n" +
             "`!addcap @user` — Add or mark a player as captain (max 2)\n" +
-            "`!dunces [page]` — List current dunces and reasons\n" +
-            "`!left @user | ID [page]` — Show recorded server departures\n" +
             "`!dunce @user <reason>` — Repeat without a reason to clear\n" +
             "`!kick @user` — Kick player from queue\n" +
             "`!fv` — Start map/server vote\n" +

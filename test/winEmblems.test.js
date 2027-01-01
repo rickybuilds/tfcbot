@@ -114,8 +114,9 @@ test("admin dunce toggles replace custom emblems and keep reasons off teams", as
   const toggle = (...args) => reg.get("dunce")(message, [`<@${id}>`, ...args]);
   const board = () => posts.at(-1).embeds[0].toJSON();
   await reg.get("dunces")(message);
+  assert.equal(board().title, "Current dunces (0)");
   await toggle("test");
-  assert.equal(posts.length, 0);
+  assert.equal(posts.length, 1);
   message.member.roles.cache.add("admin");
   await toggle();
   assert.match(posts.at(-1), /provide a reason/);
