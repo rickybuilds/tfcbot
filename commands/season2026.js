@@ -853,16 +853,16 @@ function simulation(id, phase = "ready") {
     components: row(...buttons[phase]),
   };
 }
-async function auditWrappedCommand(message) {
+async function auditWrapped({ client, guild }, userId, activity) {
   const channelId = process.env.AUDIT_CHANNEL_ID;
   if (!channelId) return;
   try {
     const timestamp = Math.floor(Date.now() / 1000);
-    const channel = await message.client.channels.fetch(channelId);
+    const channel = await client.channels.fetch(channelId);
     if (channel) await channel.send({
       ...safe,
-      content: "\u{1F4CA} <@" + message.author.id + "> ran `!wrapped` in **" +
-        message.guild.name + "** at <t:" + timestamp + ":T>",
+      content: "\u{1F4CA} <@" + userId + "> " + activity + " in **" +
+        guild.name + "** at <t:" + timestamp + ":T>",
     });
   } catch (error) {
     console.error("[!wrapped audit log] failed:", error.code || error.name);
@@ -942,7 +942,7 @@ function register(reg, client) {
   reg.set("wrapped", async (m, args) => {
     if (m.guildId !== guild || (reviewOnly && !previewer(m, m.author.id)))
       return;
-    void auditWrappedCommand(m);
+    void auditWrapped(m, m.author.id, "ran `!wrapped`");
     const op = (args[0] || "").toLowerCase();
     if (op === "off" || op === "notify") {
       if (reviewOnly || m.channelId === room)
@@ -1011,6 +1011,7 @@ function register(reg, client) {
         if (preview && !previewer(i, i.user.id)) return;
         if (!preview && (!active() || i.channelId !== env.WRAPPED_UPDATES_CHANNEL))
           return await i.reply({ flags: 64, content: "Wrapped is unavailable right now." });
+        if (!preview) void auditWrapped(i, i.user.id, "clicked **Show my 2026 Wrapped**");
         await i.deferReply({ flags: 64 });
         const id = i.user.id;
         try {
