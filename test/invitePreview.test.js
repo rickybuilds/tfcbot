@@ -2,7 +2,17 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { card, demo, parseCommand } = require("../scripts/invitePreview");
-const { EmbedBuilder, ButtonBuilder } = require("discord.js");
+const { createComponentBuilder, MessageFlags } = require("discord.js");
+
+function container(body) {
+  assert.equal(body.flags, MessageFlags.IsComponentsV2);
+  assert.equal(body.components.length, 1);
+  const box = createComponentBuilder(body.components[0]).toJSON();
+  assert.equal(box.type, 17);
+  assert.equal(box.components[1].type, 12);
+  assert.match(box.components[3].content, /Blue Team.*Red Team/);
+  return box;
+}
 
 test("only human commands from the configured channel are accepted", () => {
   const msg = { channel_id: "settings", author: {}, content: "!testinvite demo" };
@@ -20,12 +30,11 @@ test("only human commands from the configured channel are accepted", () => {
 test("demo progresses without server access and keeps both links disabled", async () => {
   for (let i = 2; i <= 8; i++) {
     const body = await card(demo(), i, {});
-    assert.equal(body.embeds.length, 1);
-    assert.ok(body.embeds[0].description.includes(i + "/8"));
-    assert.match(body.embeds[0].image.url, /openfire_lowgrens\.webp$/);
-    assert.equal(body.embeds[0].fields.length, 2);
-    for (const embed of body.embeds) new EmbedBuilder(embed).toJSON();
-    for (const button of body.components[0].components) assert.ok(new ButtonBuilder(button).toJSON().disabled);
+    const box = container(body);
+    assert.equal(box.accent_color, i === 8 ? 0x48cf95 : 0xffb64c);
+    assert.ok(box.components[2].content.includes(i + "/8"));
+    assert.match(box.components[1].items[0].media.url, /openfire_lowgrens\.webp$/);
+    for (const button of box.components.at(-1).components) assert.ok(button.disabled);
     assert.deepEqual(body.allowed_mentions.parse, []);
   }
 });
@@ -42,15 +51,21 @@ test("live roster verifies map and Steam identity, closed matches never query", 
   const render = () => card(match, 0, servers, query);
   const body = await render();
   assert.deepEqual(calls, [["central", "status", 1]]);
-  assert.equal(body.embeds.length, 1);
-  assert.equal(body.components[0].components[0].disabled, false);
-  assert.equal(body.components[0].components[0].url, servers.central.url);
-  assert.match(body.embeds[0].fields[0].value, /🟢 Ricky.*❔ Emilio.*⚪ Aron/s);
+  const parts = container(body).components;
+  assert.equal(parts.at(-1).components[0].disabled, false);
+  assert.equal(parts.at(-1).components[0].url, servers.central.url);
+  assert.match(parts[3].content, /🟢 Ricky.*❔ Emilio.*⚪ Aron/s);
   match.map = "other";
-  assert.match((await render()).embeds[0].description, /Waiting for map/);
+  assert.match(container(await render()).components[2].content, /Waiting for map/);
+  match.live = true;
+  const live = container(await render());
+  assert.equal(live.accent_color, 0x4295ff);
+  assert.doesNotMatch(JSON.stringify(live), /Unknown/);
   match.active = false;
   const closed = await render();
-  assert.equal(closed.embeds.length, 1);
-  assert.ok(closed.components[0].components[0].disabled);
+  const box = container(closed);
+  assert.equal(box.accent_color, 0x555963);
+  assert.doesNotMatch(JSON.stringify(box), /❔|Unknown/);
+  assert.equal(box.components.at(-1).components[0].disabled, false);
   assert.equal(calls.length, 2);
 });
