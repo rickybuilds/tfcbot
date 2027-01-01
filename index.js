@@ -373,7 +373,7 @@ client.persistQueueSoon = persistQueueSoon;
 
 // Member lifecycle hooks
 const { register: memberLeaves } = require("./commands/memberLeaves");
-memberLeaves(client, config, deps.leaveHistory);
+memberLeaves(client, config, deps.leaveHistory, elo.db);
 client.once("clientReady", () => {
   require("./lib/dunce").ensureDunceEmoji(client).catch(error =>
     console.error("[dunce] Failed to prepare application emoji:", error));

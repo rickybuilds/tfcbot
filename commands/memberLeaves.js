@@ -4,7 +4,7 @@
 const { EmbedBuilder } = require("discord.js");
 
 const fs = require("node:fs");
-const { jailEvent, wrappedTotals } = require("../lib/wrappedJail");
+const { jailEvent, activeJailRows, wrappedTotals } = require("../lib/wrappedJail");
 const { createHistory } = require("../lib/leaveHistory");
 
 function publish(file, value) {
@@ -12,7 +12,7 @@ function publish(file, value) {
   fs.renameSync(file + ".tmp", file);
 }
 
-function register(client, config, history = createHistory()) {
+function register(client, config, history = createHistory(), db) {
   const { audit, request } = config.channels;
   const destinations = [...new Set([audit, request].filter(Boolean))];
   require("../lib/rejoinNicknames").register(client, history);
@@ -21,7 +21,7 @@ function register(client, config, history = createHistory()) {
       const channel = await client.channels.fetch(audit);
       const count = await history.importAudit(channel, client.user.id);
       console.log("[memberLeaves] Imported", count, "historical departures");
-      const rows = history.jailStats(channel.guildId);
+      const rows = activeJailRows(db, history.jailStats(channel.guildId));
       const seconds = wrappedTotals(rows);
       publish("jail-times.json", rows);
       publish("wrapped-jail-2026.json", seconds);

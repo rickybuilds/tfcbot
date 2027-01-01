@@ -224,3 +224,24 @@ test("2026 jail history rescans old leave checkpoints and counts only timed stay
   }
   assert.ok(!fs.readFileSync(file, "utf8").includes("test"));
 });
+
+test("both jail periods and Wrapped totals require a rated 2026 pickup in Eastern time", t => {
+  const db = new (require("better-sqlite3"))(":memory:");
+  t.after(() => db.close());
+  db.exec(`
+    CREATE TABLE matches(match_id TEXT, created_at INTEGER, status TEXT, match_type TEXT, blue_ids TEXT, red_ids TEXT);
+    CREATE TABLE rating_changes(match_id TEXT, player_id TEXT);
+    INSERT INTO rating_changes VALUES ('start','1'),('start','2'),('start','3'),('late','4'),('other','5'),('open','6');
+  `);
+  const add = db.prepare("INSERT INTO matches VALUES(?,?,?,?,?,?)");
+  const start = Date.parse("2026-01-01T05:00:00Z") / 1000;
+  add.run("start", start, "completed", "pickup", '["1","7"]', '["2"]');
+  add.run("late", Date.parse("2027-01-01T05:00:00Z") / 1000, "completed", "pickup", '["4"]', "[]");
+  add.run("other", start, "completed", "casual", "[]", '["5"]');
+  add.run("open", start, "active", "pickup", "[]", '["6"]');
+  const { activeJailRows, wrappedTotals } = require("../lib/wrappedJail");
+  const rows = activeJailRows(db, Array.from("1234567").flatMap(id =>
+    ["all", "2026"].map(period => ({ id, period, seconds: 100 }))));
+  assert.deepEqual(rows.map(r => r.id), ["1", "1", "2", "2"]);
+  assert.deepEqual(wrappedTotals(rows), { 1: 100, 2: 100, community: 200 });
+});
