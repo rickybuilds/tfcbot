@@ -495,6 +495,11 @@ function personal(id, p, preview, avatar, showPreviewLabel = preview) {
           " T**",
       },
     );
+  if (p.stats.jailSeconds > 0) {
+    const minutes = Math.floor(p.stats.jailSeconds / 60);
+    const time = minutes ? Math.floor(minutes / 60) + "h " + minutes % 60 + "m" : "<1 min";
+    embed.addFields(field("⛓️ TIME SERVED", "**" + time + "** · Recorded jail time"));
+  }
   if (map)
     embed.addFields({
       name: "MOST PLAYED MAP",

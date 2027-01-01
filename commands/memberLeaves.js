@@ -3,6 +3,7 @@
 
 const { EmbedBuilder } = require("discord.js");
 
+const fs = require("node:fs");
 const { createHistory } = require("../lib/leaveHistory");
 
 function register(client, config, history = createHistory()) {
@@ -14,6 +15,11 @@ function register(client, config, history = createHistory()) {
       const channel = await client.channels.fetch(audit);
       const count = await history.importAudit(channel, client.user.id);
       console.log("[memberLeaves] Imported", count, "historical departures");
+      const seconds = history.wrappedJail(channel.guildId);
+      const file = "wrapped-jail-2026.json";
+      fs.writeFileSync(file + ".tmp", JSON.stringify(seconds), { mode: 0o600 });
+      fs.renameSync(file + ".tmp", file);
+      console.log("[wrapped] 2026 recorded jail seconds:", seconds.community || 0);
     } catch (error) {
       console.error("[memberLeaves] Audit import failed:", error);
     }

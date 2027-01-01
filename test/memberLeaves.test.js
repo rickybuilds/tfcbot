@@ -189,3 +189,34 @@ test("nickname edits reapply one clown, including offline changes, until the ori
   assert.equal(member.nickname, "Offline");
   assert.equal(restarted.rejoins().length, 0);
 });
+
+test("2026 jail history rescans old leave checkpoints and counts only timed stays", async t => {
+  const { file } = fixture(t);
+  fs.writeFileSync(file, JSON.stringify({ auditChannelId: "a", lastMessageId: "99", leaves: [] }));
+  const start = Date.parse("2026-01-01T05:00:00Z");
+  const end = Date.parse("2027-01-01T05:00:00Z");
+  const page = new Collection();
+  function add(at, content, embeds = [], id = "bot") {
+    const key = String(page.size + 1);
+    page.set(key, { id: key, guildId: "g", author: { id }, content, embeds, createdTimestamp: at });
+  }
+  add(start - 60000, '⛓️ JAIL: <@9> jailed <@1> for 1d — "test"');
+  add(start + 20000, '⛓️ JAIL: <@9> jailed <@!1> for 6h — "test"');
+  add(start + 30000, "✅ MANUAL UNJAIL: <@9> unjailed <@1>", [], "fake");
+  add(start + 60000, "✅ MANUAL UNJAIL: <@9> unjailed <@1>");
+  add(start + 80000, "⚖️ RULE 8: <@9> issued an infraction to <@2>; Elo transferred; total 5");
+  add(start + 110000, "", [{ title: "🚪 Member Left Server", description: "<@2>", fields: [] }]);
+  add(start + 140000, "🔒 <@2> rejoined and was automatically **re-jailed** (indefinite until manual !unjail).");
+  add(start + 180000, "✅ UNJAIL: <@2> has been released");
+  add(start + 210000, "⛓️ JAIL: <@9> jailed <@3> for 2h");
+  add(start + 220000, "⛓️ JAIL: <@9> jailed <@4> for 2h");
+  add(end - 45000, "⛓️ JAIL: <@9> jailed <@4> for 2h");
+  add(end + 10000, "JAIL REDUCTION: <@9> reduced <@4>'s sentence by 3h — \"test\"; released immediately. Previous release: <t:123:F>");
+  const channel = { id: "a", messages: { fetch: async () => new Collection([...page].reverse()) } };
+  for (let i = 0; i < 2; i++) {
+    const history = createHistory(file);
+    await history.importAudit(channel, "bot");
+    assert.deepEqual(history.wrappedJail("g"), { 1: 60, 2: 70, 4: 45, community: 175 });
+  }
+  assert.ok(!fs.readFileSync(file, "utf8").includes("test"));
+});
