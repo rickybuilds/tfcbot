@@ -119,6 +119,7 @@ test("admin dunce toggles replace custom emblems and keep reasons off teams", as
   await toggle();
   assert.match(posts.at(-1), /provide a reason/);
   await toggle("killing", "me", "everytime");
+  assert.equal(posts.at(-2).content, `<:dunce:123> <@${id}> is a dunce! Reason: killing me everytime`);
   assert.equal(board().description, "<:dunce:123> [CAP] Ricky (ADL) — killing me everytime");
   const { teamName } = require("../lib/dunce");
   assert.equal(teamName(elo, guild, id, "Ricky"), "<:dunce:123> Ricky");
@@ -126,6 +127,7 @@ test("admin dunce toggles replace custom emblems and keep reasons off teams", as
   await postQueueBoard(channel, state, elo);
   assert.equal(board().fields[0].value, "<:dunce:123> Ricky — killing me everytime");
   await toggle();
+  assert.equal(posts.at(-2).content, `<@${id}> is no longer a dunce! (original reason: killing me everytime)`);
   assert.match(board().fields[0].value, /pepeold.* Ricky$/);
   assert.equal(teamName(elo, guild, id, "Ricky"), "Ricky");
 });

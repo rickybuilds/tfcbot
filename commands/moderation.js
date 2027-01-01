@@ -1,7 +1,7 @@
 // commands/moderation.js
 "use strict";
 
-const { toggleDunce } = require("../lib/dunce");
+const { toggleDunce, teamName } = require("../lib/dunce");
 
 const { isRunner } = require("../lib/guards");
 
@@ -76,7 +76,8 @@ const { removeFromOffense } = require("../lib/offense");
     if (!target) return message.channel.send("Usage: `!dunce @user <reason>`");
     const result = toggleDunce(elo.db, id, args.slice(1).join(" ").trim());
     if (!result) return message.channel.send("Please provide a reason of 1–120 characters.");
-    await message.channel.send({ content: "<@" + id + "> " + result, allowedMentions: { parse: [] } });
+    const player = teamName(elo, message.guild, id, `<@${id}>`);
+    await message.channel.send({ content: `${player} ${result}`, allowedMentions: { parse: [] } });
     if ([...state.queue, ...(state.offenseQueue || [])].some(p => String(p.id) === id)) {
       await postQueueBoard(message.channel, state, elo, privacy);
     }
