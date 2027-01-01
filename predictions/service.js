@@ -5,6 +5,14 @@ const {PresenceTracker,rosterPresence,parseStatus,normalizeSteamId}=require("./p
 const {sameMap,officialTermsMismatch,acceptedMapChange,acceptedTeamChange}=require("./official");
 const restartReview="restart: connection/terms history requires owner review";
 const recoverableReviews=new Set(["unexpected server map","server monitoring unavailable",restartReview,"completed official report awaiting settlement"]);
+const joinLines=[
+  "please join the server",
+  "seven people have managed to join the server. Your turn",
+  "get in the server, bitch",
+  "join the server. We’re starting to think you only exist in Discord",
+  "join the server. I asked the void if you were coming. It replied faster than you",
+  "join the server. The last star just went out and I’m still here counting to eight"
+];
 function termsKey(s) {
   return JSON.stringify([s.blueIds.slice().sort(),s.redIds.slice().sort(),(s.offenseIds||[]).slice().sort(),s.serverKey,s.mapName,s.team1Starts]);
 }
@@ -120,7 +128,7 @@ class PredictionsService {
     const now=this.clock();
     let previous=this.joinReminders.get(m.id);
     if(previous?.player!==player){
-      previous={player,serverKey:m.snapshot.serverKey,due:now};
+      previous={player,serverKey:m.snapshot.serverKey,due:now,sent:0};
       this.joinReminders.set(m.id,previous);
     }
     if(now<previous.due||!m.channel_id||!this.client)return;
@@ -131,10 +139,13 @@ class PredictionsService {
     const channel=await this.client.channels.fetch(m.channel_id);
     const latest=this.store.market(m.id);
     if(this.joinReminders.get(m.id)!==reminder||latest?.state!=="open"||latest.phase==="live")return;
+    const line=joinLines[reminder.sent] ??
+      `join the server. We’re on universe #${reminder.sent-4} and you’re still the last one to connect`;
     await channel.send({
-      content:`<@${reminder.player}> please join the server for match ${m.match_id}. The bot detects 7/8 players. If you’re already in, please check your Steam link.`,
+      content:`<@${reminder.player}> ${line}. Match ${m.match_id} is at 7/8. If you’re already in, please check your Steam link.`,
       allowedMentions:{parse:[],users:[reminder.player]}
     });
+    reminder.sent++;
   }
   maybeStart(serverKey,authoritative=false) {
     if(!this.knownServers.has(serverKey))return;

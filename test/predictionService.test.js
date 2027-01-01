@@ -179,8 +179,17 @@ test("7/8 reminders ping immediately before map load, repeat every 30s and stop 
  assert.match(sent[1].content,/<@2>/);
  time(60999);await s.reconcileServer("east");assert.equal(sent.length,2);
  time(61000);await s.pollRosters();assert.equal(sent.length,3);
- missing=-1;time(91000);await s.pollRosters();
- assert.equal(sent.length,3);assert.equal(s.store.market(m.id).state,"open");
+ assert.match(sent[2].content,/Your turn/);
+ for(let i=3;i<=8;i++){
+   time(31000+(i-1)*30000);await s.pollRosters();
+   assert.match(sent[i].content,/^<@2> .*7\/8.*Steam link/);
+ }
+ assert.match(sent[3].content,/get in the server, bitch/);
+ assert.match(sent[8].content,/universe #3/);
+ missing=1;time(271000);await s.pollRosters();
+ assert.equal(sent[9].content,sent[0].content);
+ missing=-1;time(301000);await s.pollRosters();
+ assert.equal(sent.length,10);assert.equal(s.store.market(m.id).state,"open");
 });
 test("failed startup accounting keeps refreshing the map and roster with betting disabled",async t=>{
  const {s,db,snapshot,time}=setup(t);
