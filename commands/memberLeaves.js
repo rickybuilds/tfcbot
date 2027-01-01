@@ -4,26 +4,42 @@
 const { EmbedBuilder } = require("discord.js");
 
 const fs = require("node:fs");
+const { jailEvent, wrappedTotals } = require("../lib/wrappedJail");
 const { createHistory } = require("../lib/leaveHistory");
+
+function publish(file, value) {
+  fs.writeFileSync(file + ".tmp", JSON.stringify(value), { mode: 0o600 });
+  fs.renameSync(file + ".tmp", file);
+}
 
 function register(client, config, history = createHistory()) {
   const { audit, request } = config.channels;
   const destinations = [...new Set([audit, request].filter(Boolean))];
   require("../lib/rejoinNicknames").register(client, history);
-  if (audit) client.once("clientReady", async () => {
+  async function refresh() {
     try {
       const channel = await client.channels.fetch(audit);
       const count = await history.importAudit(channel, client.user.id);
       console.log("[memberLeaves] Imported", count, "historical departures");
-      const seconds = history.wrappedJail(channel.guildId);
-      const file = "wrapped-jail-2026.json";
-      fs.writeFileSync(file + ".tmp", JSON.stringify(seconds), { mode: 0o600 });
-      fs.renameSync(file + ".tmp", file);
+      const rows = history.jailStats(channel.guildId);
+      const seconds = wrappedTotals(rows);
+      publish("jail-times.json", rows);
+      publish("wrapped-jail-2026.json", seconds);
       console.log("[wrapped] 2026 recorded jail seconds:", seconds.community || 0);
     } catch (error) {
       console.error("[memberLeaves] Audit import failed:", error);
     }
-  });
+  }
+  if (audit) {
+    // Serialize incremental reads behind the initial backfill to protect the checkpoint.
+    let pending = Promise.resolve();
+    const update = () => { pending = pending.then(refresh); };
+    client.once("clientReady", update);
+    client.on("messageCreate", message => {
+      if (message.channelId !== audit || message.author.id !== client.user.id) return;
+      if (jailEvent(message) || message.embeds.some(e => e.title === "🚪 Member Left Server")) update();
+    });
+  }
 
   client.on("guildMemberRemove", async (member) => {
     try {

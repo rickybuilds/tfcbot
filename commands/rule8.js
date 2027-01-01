@@ -32,6 +32,12 @@ function register(reg, { config, elo, jailStore }) {
         }
         jailStore.delete(target.id);
         jailCleared = true;
+        await sendAuditLog({
+          client: message.client,
+          channelId: config?.channels?.audit,
+          payload: `✅ MANUAL UNJAIL: <@${message.author.id}> unjailed <@${target.id}> (Rule 8 cleared)`,
+          errorMessage: "[rule8clear audit] failed:",
+        });
       }
     }
     await message.channel.send(

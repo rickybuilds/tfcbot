@@ -216,7 +216,11 @@ test("2026 jail history rescans old leave checkpoints and counts only timed stay
   for (let i = 0; i < 2; i++) {
     const history = createHistory(file);
     await history.importAudit(channel, "bot");
-    assert.deepEqual(history.wrappedJail("g"), { 1: 60, 2: 70, 4: 45, community: 175 });
+    const rows = history.jailStats("g");
+    assert.deepEqual(rows.find(r => r.id === "2" && r.period === "all"),
+      { id: "2", period: "all", stays: 2, seconds: 70, longest: 40 });
+    assert.equal(rows.find(r => r.id === "1" && r.period === "all").seconds, 120);
+    assert.deepEqual(require("../lib/wrappedJail").wrappedTotals(rows), { 1: 60, 2: 70, 4: 45, community: 175 });
   }
   assert.ok(!fs.readFileSync(file, "utf8").includes("test"));
 });
