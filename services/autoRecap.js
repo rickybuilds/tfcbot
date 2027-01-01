@@ -1011,7 +1011,12 @@ const capPlayer = evt.player || "unknown";
 		).catch?.(() => {});
 	  }
 
-      if (completedRound === 2) delivery.begin(a.serverKey, a.matchId);
+      if (completedRound === 2) {
+        // Voice moves run independently of reporting and replay delivery.
+        options.postgameReunion?.(a.matchId).catch(err =>
+          console.warn("[reunion] Failed for match", a.matchId, err.message));
+        delivery.begin(a.serverKey, a.matchId);
+      }
 	  try {
 		await recorder.stop(a.serverKey, a.matchId, completedRound);
 	  } catch (err) {

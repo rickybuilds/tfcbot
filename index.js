@@ -362,6 +362,7 @@ const client = new Client({
     GatewayIntentBits.GuildMessageReactions,
     GatewayIntentBits.MessageContent,
     GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildVoiceStates,
     GatewayIntentBits.DirectMessages,
   ],
   partials: [Partials.GuildMember, Partials.Channel, Partials.Message, Partials.Reaction],
@@ -540,6 +541,7 @@ startSpeedrunPlayerLinkSync({
         ttlMin: 90,
         recapChannel: recapChannel,   // half + recap
         reportChannel: reportChannel, // !report
+        postgameReunion: require("./services/postgameReunion").createReunion(client, matchesStore.db),
       }
     );
 
