@@ -1,7 +1,8 @@
 "use strict";
 
 // REST only. Never load index.js, open a gateway session or bind the HLDS port.
-const { REST, Routes, MessageFlags } = require("discord.js");
+const { REST, Routes, MessageFlags, escapeMarkdown } = require("discord.js");
+const { actionRow } = require("../predictions/messages");
 const { execFile } = require("node:child_process");
 const { parseStatus, rosterPresence, normalizeSteamId } = require("../predictions/presence");
 const { setTimeout: sleep } = require("node:timers/promises");
@@ -63,7 +64,17 @@ function demo() {
     names: Object.fromEntries(players.map(p => [p, p])) };
 }
 
-async function card(m, step, servers, query) {
+function previewBets() {
+  const row = actionRow({ state: "closed", rule_version: 5,
+    snapshot: { eloOdds: { blue: 54, red: 46 } } }).toJSON();
+  row.components.forEach((button, i) => {
+    button.disabled = true;
+    button.custom_id = "invite_preview_only_" + i;
+  });
+  return row;
+}
+
+async function card(m, step, servers, query, preview = {}, now = Date.now()) {
   const ids = [...m.blue, ...m.red];
   let here = [], known = new Set(), label = "Match closed";
   const server = Object.entries(servers).find(([, cfg]) => cfg.name === m.server);
@@ -85,7 +96,10 @@ async function card(m, step, servers, query) {
   const ready = here.length === ids.length && ids.length > 0;
   if (known.size) label = ready ? "All connected" : "Waiting for players";
   const closed = !m.demo && !m.active;
-  const live = !closed && (m.demo ? step > 8 : m.live);
+  if (!ready) preview.deadline = null;
+  else preview.deadline ??= now + (m.demo ? 20000 : 120000);
+  const live = !closed && (m.demo ? ready && now >= preview.deadline : m.live);
+  preview.demoFinished = m.demo && live;
   const tracking = !closed && !live;
   if (live) label = "Match underway";
   const color = closed ? 0x555963 : live ? 0x4295ff : ready ? 0x48cf95 : 0xffb64c;
@@ -106,6 +120,29 @@ async function card(m, step, servers, query) {
   const text = content => ({ type: 10, content });
   const region = m.server.replace(/^TFC /, "").replace(/ Server$/, "");
   const title = [m.map, region, m.demo ? "Demo" : "#" + m.id].join(" • ");
+  const waiting = tracking ? ids.filter(id => known.has(id) && !here.includes(id))
+    .map(id => escapeMarkdown(m.names[id].replace(/[@<>\s]+/g, " ").trim().slice(0, 40))) : [];
+  const names = waiting.join(", ");
+  preview.reminder = null;
+  if (waiting.length && here.length >= 6 && known.size === 8) {
+    const lines = ["please join the server", "everyone else found the server. Your turn",
+      "join the server. We’re starting to think you only exist in Discord"];
+    if (!preview.nextReminder || now >= preview.nextReminder) {
+      const index = preview.sent || 0;
+      preview.reminder = {
+        content: "**Preview reminder** · " + names + ", " + lines[index % lines.length] +
+          ". " + (m.demo ? "Demo" : "Match " + m.id) + " is at " + here.length + "/8.",
+        allowed_mentions: noPing, flags: MessageFlags.SuppressNotifications
+      };
+      preview.sent = index + 1;
+      preview.nextReminder = now + (m.demo ? 4000 : 30000);
+    }
+  } else {
+    preview.nextReminder = preview.sent = 0;
+  }
+  const betting = !tracking || (ready && now >= preview.deadline) ? "Closed"
+    : ready ? "Closes <t:" + Math.floor(preview.deadline / 1000) + ":R>"
+    : "Open · Countdown starts at 8/8";
   return {
     allowed_mentions: noPing, flags: MessageFlags.IsComponentsV2,
     components: [{ type: 17, accent_color: color, components: [
@@ -114,6 +151,10 @@ async function card(m, step, servers, query) {
       text("**" + [label, count].filter(Boolean).join("  ·  ") + "**"),
       text("```\n" + rows.join("\n") + "\n```"),
       ...(tracking ? [text("-# 🟢 Connected   ⚪ Waiting   ❔ Unknown")] : []),
+      ...(names ? [text("**Waiting for** " + names)] : []),
+      { type: 14, divider: true, spacing: 1 },
+      text("**Predictions · " + betting + "**\n-# Simulated odds · Betting disabled"),
+      previewBets(),
       { type: 1, components: [
         link("Join Game", join || site, Boolean(join)),
         link("Watch Live", site + "/live.html", true)
@@ -138,11 +179,12 @@ async function main() {
   const recent = await rest.get(route, { query: new URLSearchParams({ limit: "1" }) });
   let cursor = recent[0]?.id || "0";
   let db, current, stopping = false;
-  const note = content => rest.post(route, { body: { content, allowed_mentions: noPing } });
+  const note = content => rest.post(route, { body: { content, allowed_mentions: noPing, flags: MessageFlags.SuppressNotifications } });
   async function clear() {
     const old = current;
     current = null;
-    if (old?.message) await rest.delete(Routes.channelMessage(channel, old.message)).catch(e => {
+    if (!old) return;
+    for (const id of [old.message, ...old.reminders].filter(Boolean)) await rest.delete(Routes.channelMessage(channel, id)).catch(e => {
       if (e.code !== 10008) console.warn("Could not remove preview", e.code);
     });
   }
@@ -151,7 +193,7 @@ async function main() {
     const match = p.demo ? demo() : readMatch(db, p.id);
     if (!match) return clear();
     const body = await card(match, p.step, p.demo ? {} : require("../config/rcon"),
-      p.demo ? null : require("../services/rconClient").runRawRconCommand);
+      p.demo ? null : require("../services/rconClient").runRawRconCommand, p);
     if (p.map !== match.map) {
       p.map = match.map;
       p.banner = await banner(p.map).catch(() => {
@@ -168,11 +210,16 @@ async function main() {
         options.files = [{ name: "banner.jpg", data: p.banner, contentType: "image/jpeg" }];
       }
       if (p.message) await rest.patch(Routes.channelMessage(channel, p.message), options);
-      else p.message = (await rest.post(route, options)).id;
+      else {
+        body.flags |= MessageFlags.SuppressNotifications;
+        p.message = (await rest.post(route, options)).id;
+      }
       p.last = key;
     }
+    if (p.reminder) p.reminders.push((await rest.post(route, { body: p.reminder })).id);
     p.next = Date.now() + (p.demo ? 4000 : 15000);
-    if (p.demo ? p.step++ >= 9 : !match.active) p.next = Infinity;
+    if (p.demo && p.step < 8) p.step++;
+    else if (p.demo ? p.demoFinished : !match.active) p.next = Infinity;
   }
   async function command(arg) {
     if (arg === "STOP") return clear();
@@ -184,7 +231,7 @@ async function main() {
       if (!match) return note("Match not found. Try `!testinvite demo`.");
     }
     await clear();
-    current = { demo: simulated, step: 2, id: match?.id, next: 0, expires: Date.now() + 900000 };
+    current = { demo: simulated, step: 2, id: match?.id, reminders: [], next: 0, expires: Date.now() + 900000 };
   }
   process.on("SIGINT", () => { stopping = true; });
   process.on("SIGTERM", () => { stopping = true; });

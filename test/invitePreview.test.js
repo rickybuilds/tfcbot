@@ -31,7 +31,7 @@ test("only human commands from the configured channel are accepted", () => {
   assert.equal(parse({ content: "!testinvite abcdef extra" }), null);
 });
 
-test("demo progresses without server access and disables only Join Game", async () => {
+test("demo progresses without server access and keeps Join Game disabled", async () => {
   for (let i = 2; i <= 8; i++) {
     const body = await card(demo(), i, {});
     const box = container(body);
@@ -41,6 +41,44 @@ test("demo progresses without server access and disables only Join Game", async 
     assert.ok(box.components.at(-1).components[0].disabled);
     assert.deepEqual(body.allowed_mentions.parse, []);
   }
+});
+
+test("preview uses inert predictions, separate silent reminders and a stable countdown", async () => {
+  const preview = {};
+  const m = demo();
+  m.names.Fox = "<@123456789012345678> @everyone";
+  const render = async (step, now) => {
+    const body = await card(m, step, {}, null, preview, now);
+    assert.deepEqual(body.allowed_mentions, { parse: [] });
+    const box = container(body);
+    const picks = box.components.at(-2).components;
+    assert.equal(picks.length, 4);
+    assert.match(picks[0].label, /54%/);
+    assert.match(picks[1].label, /46%/);
+    assert.match(picks[2].label, /Tie/);
+    assert.equal(picks[3].label, "My Bet");
+    for (const pick of picks) {
+      assert.ok(pick.disabled);
+      assert.match(pick.custom_id, /^invite_preview_only_/);
+    }
+    return box.components.map(c => c.content).join(" ");
+  };
+  await render(5, 0);
+  assert.equal(preview.reminder, null);
+  const six = await render(6, 4000);
+  assert.match(six, /Waiting for\*\* Kix/);
+  assert.doesNotMatch(six, /please join/);
+  assert.match(preview.reminder.content, /6\/8/);
+  assert.doesNotMatch(preview.reminder.content, /@/);
+  assert.deepEqual(preview.reminder.allowed_mentions, { parse: [] });
+  assert.equal(preview.reminder.flags, MessageFlags.SuppressNotifications);
+  await render(7, 8000);
+  assert.match(preview.reminder.content, /7\/8/);
+  assert.match(await render(8, 12000), /Closes <t:32:R>/);
+  assert.equal(preview.reminder, null);
+  assert.match(await render(8, 24000), /Closes <t:32:R>/);
+  assert.match(await render(8, 32000), /Predictions · Closed/);
+  assert.equal(preview.demoFinished, true);
 });
 
 test("live roster verifies map and Steam identity, closed matches never query", async () => {
