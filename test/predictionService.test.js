@@ -180,16 +180,34 @@ test("7/8 reminders ping immediately before map load, repeat every 30s and stop 
  time(60999);await s.reconcileServer("east");assert.equal(sent.length,2);
  time(61000);await s.pollRosters();assert.equal(sent.length,3);
  assert.match(sent[2].content,/Your turn/);
- for(let i=3;i<=8;i++){
+ for(let i=3;i<=28;i++){
    time(31000+(i-1)*30000);await s.pollRosters();
-   assert.match(sent[i].content,/^<@2> .*7\/8.*Steam link/);
+   assert.match(sent[i].content,/^<@2> .*Match MATCH1 is at 7\/8\.$/);
  }
  assert.match(sent[3].content,/get in the server, bitch/);
- assert.match(sent[8].content,/universe #3/);
- missing=1;time(271000);await s.pollRosters();
- assert.equal(sent[9].content,sent[0].content);
- missing=-1;time(301000);await s.pollRosters();
- assert.equal(sent.length,10);assert.equal(s.store.market(m.id).state,"open");
+ assert.equal(new Set(sent.slice(1,28).map(p=>p.content)).size,27);
+ assert.equal(sent[28].content,sent[1].content);
+ missing=1;time(871000);await s.pollRosters();
+ assert.equal(sent[29].content,sent[0].content);
+ missing=-1;time(901000);await s.pollRosters();
+ assert.equal(sent.length,30);assert.equal(s.store.market(m.id).state,"open");
+});
+test("6/8 tags both missing players once and keeps the remaining player on schedule",async t=>{
+ const {s,snapshot,time}=setup(t),m=s.onMatchFinalized(snapshot),sent=[];
+ s.bindMessage(m.id,{channelId:"channel",id:"message"});
+ s.refreshCard=()=>{};
+ s.client={channels:{fetch:async()=>({send:async payload=>sent.push(payload)})}};
+ const ids=Object.values(snapshot.steamIdsByDiscordId).flat();
+ let count=5;
+ s.queryServerRoster=async()=>({complete:true,mapName:"2fort",steamIds:ids.slice(0,count)});
+ await s.reconcileServer("east");assert.equal(sent.length,0);
+ count=6;time(16000);await s.reconcileServer("east");
+ assert.deepEqual(sent[0].allowedMentions,{parse:[],users:["6","7"]});
+ assert.equal(sent[0].content,"<@6> <@7> please join the server. Match MATCH1 is at 6/8.");
+ count=7;time(31000);await s.reconcileServer("east");assert.equal(sent.length,1);
+ time(46000);await s.reconcileServer("east");
+ assert.deepEqual(sent[1].allowedMentions,{parse:[],users:["7"]});
+ assert.match(sent[1].content,/^<@7> .*Your turn.*7\/8\.$/);
 });
 test("failed startup accounting keeps refreshing the map and roster with betting disabled",async t=>{
  const {s,db,snapshot,time}=setup(t);

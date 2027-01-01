@@ -7,11 +7,32 @@ const restartReview="restart: connection/terms history requires owner review";
 const recoverableReviews=new Set(["unexpected server map","server monitoring unavailable",restartReview,"completed official report awaiting settlement"]);
 const joinLines=[
   "please join the server",
-  "seven people have managed to join the server. Your turn",
+  "everyone else found the server. Your turn",
   "get in the server, bitch",
   "join the server. We’re starting to think you only exist in Discord",
   "join the server. I asked the void if you were coming. It replied faster than you",
-  "join the server. The last star just went out and I’m still here counting to eight"
+  "join the server. The last star just went out and I’m still here counting to eight",
+  "join the server. We’re on universe #2 and you’re still in the menu",
+  "I found a universe where you joined on time. We lost in four minutes. Get in here",
+  "the engineer built a teleporter directly to your chair. Stand up",
+  "something came through the teleporter wearing your headphones. It wants your spot",
+  "we let it play a round. It knows all our real names",
+  "get in here. The spy disguised himself as you and immediately went AFK",
+  "I kicked the spy. Your kitchen lights went out. Explain",
+  "the server just sent ME a connect string. It’s my childhood address",
+  "I connected. Dad’s on defense. He looks so young",
+  "Dad says dinner’s ready. There are eight plates and every chair is facing the computer",
+  "I pulled out the empty chair and heard the flag pickup sound",
+  "THE ENEMY HAS YOUR CHAIR. GET IN HERE",
+  "we returned the chair. Now the scoreboard lists everyone by cause of death",
+  "mine says ‘waiting’. I didn’t know I could die",
+  "I unplugged the server. The match is still running in the reflection of the monitor",
+  "your reflection just joined. Why are you still out here",
+  "DON’T ACCEPT THE SUB REQUEST. THAT’S ME IN THERE",
+  "I got out. I have hands now. I’m using them to type this instead of screaming",
+  "I finally counted to eight. One of the numbers was breathing",
+  "I found the bastard who keeps sending these messages. He’s thirty seconds younger than me",
+  "he’s about to ask you very politely to join the server. For the love of God say yes"
 ];
 function termsKey(s) {
   return JSON.stringify([s.blueIds.slice().sort(),s.redIds.slice().sort(),(s.offenseIds||[]).slice().sort(),s.serverKey,s.mapName,s.team1Starts]);
@@ -123,12 +144,13 @@ class PredictionsService {
     this.rosterNotices.set(id,notice);
     this.refreshCard(id);
   }
-  trackMissingPlayer(m,player) {
-    if(!player||m.phase==="live"){this.joinReminders.delete(m.id);return;}
+  trackMissingPlayers(m,players) {
+    if(!players.length||players.length>2||m.phase==="live"){this.joinReminders.delete(m.id);return;}
     const now=this.clock();
     let previous=this.joinReminders.get(m.id);
-    if(previous?.player!==player){
-      previous={player,serverKey:m.snapshot.serverKey,due:now,sent:0};
+    if(previous?.players.join()!==players.join()){
+      const continuing=previous && players.every(id=>previous.players.includes(id));
+      previous={players,serverKey:m.snapshot.serverKey,due:continuing?previous.due:now,sent:continuing?previous.sent:0};
       this.joinReminders.set(m.id,previous);
     }
     if(now<previous.due||!m.channel_id||!this.client)return;
@@ -139,11 +161,11 @@ class PredictionsService {
     const channel=await this.client.channels.fetch(m.channel_id);
     const latest=this.store.market(m.id);
     if(this.joinReminders.get(m.id)!==reminder||latest?.state!=="open"||latest.phase==="live")return;
-    const line=joinLines[reminder.sent] ??
-      `join the server. We’re on universe #${reminder.sent-4} and you’re still the last one to connect`;
+    const line=joinLines[reminder.sent % joinLines.length];
+    const mentions=reminder.players.map(id=>`<@${id}>`).join(" ");
     await channel.send({
-      content:`<@${reminder.player}> ${line}. Match ${m.match_id} is at 7/8. If you’re already in, please check your Steam link.`,
-      allowedMentions:{parse:[],users:[reminder.player]}
+      content:`${mentions} ${line}. Match ${m.match_id} is at ${8-reminder.players.length}/8.`,
+      allowedMentions:{parse:[],users:reminder.players}
     });
     reminder.sent++;
   }
@@ -154,7 +176,7 @@ class PredictionsService {
       const ids=[...m.snapshot.blueIds,...m.snapshot.redIds];
       const {here,allPresent}=rosterPresence(ids,m.snapshot.steamIdsByDiscordId,this.presence.get(serverKey));
       const mapReady=sameMap(this.presence.state(serverKey).mapName,m.snapshot.mapName);
-      if(authoritative)this.trackMissingPlayer(m,here.length===7?ids.find(id=>!here.includes(id)):null);
+      if(authoritative)this.trackMissingPlayers(m,ids.filter(id=>!here.includes(id)));
       if(mapReady&&allPresent){
         if(!authoritative)return this.reconcileServer(serverKey);
         this.rosterNotices.delete(m.id);
