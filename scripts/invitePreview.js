@@ -66,8 +66,8 @@ async function card(m, step, servers, query) {
     embeds: [
       { color, title: m.map + "  ·  " + m.server,
         author: { name: "NoName Pickups  /  " + (m.demo ? "Demo" : "Preview #" + m.id) },
-        image: { url: site + "/assets/images/maps/" + encodeURIComponent(m.map) + ".webp" } },
-      { color, description: "**" + [label, count].filter(Boolean).join("  ·  ") + "**",
+        image: { url: site + "/assets/images/maps/" + encodeURIComponent(m.map) + ".webp" },
+        description: "**" + [label, count].filter(Boolean).join("  ·  ") + "**",
         fields: [team("🔵 Blue Team", m.blue), team("🔴 Red Team", m.red)],
         footer: { text: "🟢 Connected   ⚪ Waiting   ❔ Unknown" } }
     ],
