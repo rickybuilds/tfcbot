@@ -149,3 +149,43 @@ test("a new departure cancels the old timer and expiry preserves later nickname 
   assert.equal(member.nickname, "Edited");
   assert.deepEqual(history.rejoins(), []);
 });
+
+test("nickname edits reapply one clown, including offline changes, until the original deadline", async t => {
+  const { file, guild } = fixture(t);
+  const nicknames = require("../lib/rejoinNicknames");
+  const now = 1800000000000;
+  const week = 7 * 86400000;
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const history = createHistory(file);
+  history.record({ guildId: guild.id, userId: "123", leftAt: now - 1 });
+  const handlers = {};
+  const writes = [];
+  const member = { id: "123", guild, joinedTimestamp: now, user: { displayName: "Ricky" },
+    nickname: null, async setNickname(name) { writes.push(name); this.nickname = name; } };
+  guild.available = true;
+  guild.members = { fetch: async () => member };
+  const client = { guilds: { cache: new Map([[guild.id, guild]]) },
+    on: (key, handler) => handlers[key] = handler, once: () => {} };
+  nicknames.register(client, history);
+  await handlers.guildMemberAdd(member);
+  const change = async nickname => {
+    const before = { nickname: member.nickname };
+    member.nickname = nickname;
+    await handlers.guildMemberUpdate(before, member);
+  };
+  t.mock.timers.tick(week - 1000);
+  await change("Rick");
+  await handlers.guildMemberUpdate({ nickname: "Rick" }, member);
+  await change(null);
+  await change("New name 🤡");
+  assert.deepEqual(writes, ["Ricky 🤡", "Rick 🤡", "Ricky 🤡"]);
+  assert.equal(history.rejoin(guild.id, member.id).original, "New name");
+  member.nickname = "Offline";
+  const restarted = createHistory(file);
+  await nicknames.expireReturns(client, restarted, true);
+  assert.equal(member.nickname, "Offline 🤡");
+  t.mock.timers.tick(1000);
+  await nicknames.expireReturns(client, restarted);
+  assert.equal(member.nickname, "Offline");
+  assert.equal(restarted.rejoins().length, 0);
+});
