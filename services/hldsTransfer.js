@@ -78,7 +78,7 @@ async function sftpConnect(serverKey = "east") {
 /* -------------------------------------------------------------------------- */
 // HLDS can leave a partial line on disk until the next buffer flush.
 // Check only selected rounds, never substitute an older map for an unfinished log.
-async function confirmRoundLog(sftp, remote, local) {
+async function confirmRoundLog(sftp, remote, local, hasDuelResult) {
   for (let attempt = 0; attempt <= 15; attempt++) {
     if (attempt) {
       await new Promise(resolve => setTimeout(resolve, 2000));
@@ -89,7 +89,9 @@ async function confirmRoundLog(sftp, remote, local) {
     const closed = /(?:^|\n)L [\d/]+ - [\d:]+: Log file closed\s*$/i.test(text);
     const scores = /^L [\d/]+ - [\d:]+: Team "Blue" scored "\d+"/mi.test(text)
       && /^L [\d/]+ - [\d:]+: Team "Red" scored "\d+"/mi.test(text);
-    if (!closed && !(scores && text.endsWith("\n"))) continue;
+    if (hasDuelResult
+      ? !text.endsWith("\n") || !hasDuelResult(text)
+      : !closed && !(scores && text.endsWith("\n"))) continue;
     const stat = await sftp.stat(remote);
     if (stat.size === bytes.length) return bytes.length;
   }
@@ -105,7 +107,7 @@ function publicLog(file) {
   return Buffer.from(safe.join(""), "latin1");
 }
 
-async function downloadLogs({ filenames, matchId, map, minKb = MIN_KB, server, maxLogs = 2 }) {
+async function downloadLogs({ filenames, matchId, map, minKb = MIN_KB, server, maxLogs = 2, hasDuelResult }) {
   const logLimit = maxLogs === 1 ? 1 : 2;
   const serverKey = server || "east";
   const sftp = await sftpConnect(serverKey);
@@ -194,7 +196,7 @@ async function downloadLogs({ filenames, matchId, map, minKb = MIN_KB, server, m
     }
 
     for (const e of eligible.sort((a, b) => a.fname.localeCompare(b.fname))) {
-      const bytes = await confirmRoundLog(sftp, base + "/" + e.fname, e.local);
+      const bytes = await confirmRoundLog(sftp, base + "/" + e.fname, e.local, hasDuelResult);
       e.sizeKb = Math.round(bytes / 1024);
       kept.push(`${e.fname} (${e.sizeKb}KB, map=${e.map})`);
       localPaths.push(e.local);
@@ -322,7 +324,7 @@ async function uploadToTFCStats({ paths, matchId, map, timeoutMs = 120000 }) {
 /* -------------------------------------------------------------------------- */
 /* 🔁 End-to-End Pipeline (Download → Uploads)                                */
 /* -------------------------------------------------------------------------- */
-async function downloadAndUploadLogs({ filenames, matchId, map, minKb, extra, server, maxLogs = 2 }) {
+async function downloadAndUploadLogs({ filenames, matchId, map, minKb, extra, server, maxLogs = 2, hasDuelResult }) {
   const dl = await downloadLogs({
     filenames,
     matchId,
@@ -330,6 +332,7 @@ async function downloadAndUploadLogs({ filenames, matchId, map, minKb, extra, se
     minKb: typeof minKb === "number" ? minKb : MIN_KB,
     server,
     maxLogs,
+    hasDuelResult,
   });
   if (!dl.localPaths.length) return { stage: "download", ...dl };
 

@@ -3,6 +3,17 @@
 const { downloadAndUploadLogs } = require("../services/hldsTransfer");
 const { sendRecapWithDemos } = require("../services/discordUpload");
 const { getRecord } = require("./records");
+const { parseOneVOneLogLine } = require("./logParser");
+
+function hasMatchingResult(text, evt) {
+  return text.split(/\r?\n/).some(line => {
+    if (!line.includes("1V1_MATCH_END")) return false;
+    const end = parseOneVOneLogLine(line);
+    return end?.type === "one_v_one_match_end" &&
+      ["server", "map", "winner", "loser", "winner_score", "loser_score", "duration",
+        "kill_goal", "rounds_won", "rounds_required"].every(key => end[key] === evt[key]);
+  });
+}
 
 function createCompletionHandler({ client, matchesStore, logsChannelId, manager }) {
   return async function completeOneVOne(evt, match) {
@@ -13,8 +24,13 @@ function createCompletionHandler({ client, matchesStore, logsChannelId, manager 
       matchId,
       map: evt.map,
       maxLogs: 1,
+      hasDuelResult: text => hasMatchingResult(text, evt),
       server: reservation.serverKey || evt.server,
+    }).catch(error => {
+      console.error(`[1v1] log transfer failed id=${matchId}; posting score without uploads`, error);
+      return {};
     });
+    console.log(`[1v1] uploads id=${matchId} hampalyzer=${!!result.upload?.ok} tfcstats=${!!result.tfcstats?.ok} noname=${!!result.noname?.ok}`);
     const hampalyzerUrl = result.upload?.url || null;
     const tfcstatsUrl = result.tfcstats?.url || null;
     matchesStore.db.prepare(`UPDATE matches SET hampalyzer_url=?, tfcstats_url=?, status='completed', processed_at=? WHERE match_id=?`)
@@ -35,6 +51,7 @@ function createCompletionHandler({ client, matchesStore, logsChannelId, manager 
       },
       hampalyzer: { url: hampalyzerUrl }, tfcstats: { url: tfcstatsUrl }, zipPath: null,
     });
+    console.log(`[1v1] Discord recap sent id=${matchId}`);
     const cleanup = await manager.restoreAndComplete(match.serverIp, reservation);
     return { matchId, hampalyzerUrl, tfcstatsUrl, cleanup };
   };
