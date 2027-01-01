@@ -51,3 +51,22 @@ test("recover a cancelled duel exactly once", async t => {
   assert.equal(row.cancelled_at, null);
   assert.equal(row.winner_score, 50);
 });
+
+test("East lookup requires a unique reservation near the Central duel", () => {
+  const { findEastId } = require("../scripts/recover-ESYDQB");
+  const db = new DatabaseSync(":memory:");
+  db.exec(`
+    CREATE TABLE matches(match_id, map_name, match_type);
+    CREATE TABLE one_v_one_matches(match_id, server_key, reserved_at, player1_steam_id, player2_steam_id);
+    INSERT INTO matches VALUES ('EARLY','ass_dm2','1v1'), ('OTHER','ass_dm2','1v1');
+    INSERT INTO one_v_one_matches VALUES
+      ('ESYDQB','central',2000000,'A','B'),
+      ('OTHER','east',10000,'STEAM_0:0:18619424','STEAM_0:1:77878');
+  `);
+  assert.throws(() => findEastId(db), /found 0/);
+  db.exec("INSERT INTO one_v_one_matches VALUES ('EARLY','east',1100000,'STEAM_0:0:18619424','STEAM_0:1:77878')");
+  assert.equal(findEastId(db), "EARLY");
+  db.exec("UPDATE one_v_one_matches SET reserved_at=1100000 WHERE match_id='OTHER'");
+  assert.throws(() => findEastId(db), /found 2/);
+  db.close();
+});
