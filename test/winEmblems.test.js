@@ -113,6 +113,7 @@ test("admin dunce toggles replace custom emblems and keep reasons off teams", as
   require("../commands/moderation").register(reg, { state, elo, config: { roles: { admin: "admin" } } });
   const toggle = (...args) => reg.get("dunce")(message, [`<@${id}>`, ...args]);
   const board = () => posts.at(-1).embeds[0].toJSON();
+  await reg.get("dunces")(message);
   await toggle("test");
   assert.equal(posts.length, 0);
   message.member.roles.cache.add("admin");
@@ -121,7 +122,12 @@ test("admin dunce toggles replace custom emblems and keep reasons off teams", as
   await toggle("killing", "me", "everytime");
   assert.equal(posts.at(-2).content, `<:dunce:123> <@${id}> is a dunce! Reason: killing me everytime`);
   assert.equal(board().description, "<:dunce:123> [CAP] Ricky (ADL) — killing me everytime");
-  const { teamName } = require("../lib/dunce");
+  const { teamName, toggleDunce } = require("../lib/dunce");
+  toggleDunce(db, "123456789012345678", "off queue");
+  await reg.get("dunces")(message);
+  assert.equal(board().title, "Current dunces (2)");
+  assert.equal(board().description, `<:dunce:123> <@123456789012345678> — off queue\n<:dunce:123> <@${id}> — killing me everytime`);
+  toggleDunce(db, "123456789012345678");
   assert.equal(teamName(elo, guild, id, "Ricky"), "<:dunce:123> Ricky");
   state.offenseQueue = state.queue.splice(0);
   await postQueueBoard(channel, state, elo);
@@ -130,4 +136,6 @@ test("admin dunce toggles replace custom emblems and keep reasons off teams", as
   assert.equal(posts.at(-2).content, `<@${id}> is no longer a dunce! (original reason: killing me everytime)`);
   assert.match(board().fields[0].value, /pepeold.* Ricky$/);
   assert.equal(teamName(elo, guild, id, "Ricky"), "Ricky");
+  await reg.get("dunces")(message);
+  assert.match(board().description, /Nobody/);
 });

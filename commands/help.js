@@ -87,7 +87,8 @@ function register(reg, { config }) {
             "`!clear` — Reset queue + cancel votes\n" +
             "`!addplayer @user` / `!removeplayer @user` — Manage queue manually\n" +
             "`!addcap @user` — Add or mark a player as captain (max 2)\n" +
-            "`!leaves @user | ID [page]` — Show recorded server departures\n" +
+            "`!dunces [page]` — List current dunces and reasons\n" +
+            "`!left @user | ID [page]` — Show recorded server departures\n" +
             "`!dunce @user <reason>` — Repeat without a reason to clear\n" +
             "`!kick @user` — Kick player from queue\n" +
             "`!fv` — Start map/server vote\n" +

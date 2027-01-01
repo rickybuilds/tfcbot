@@ -78,18 +78,21 @@ test("admin leaves accepts raw IDs and mentions without a member lookup and page
   const posts = [];
   const message = { guild: { id: "g" }, member: { roles: { cache: new Set() } },
     channel: { send: payload => posts.push(payload) } };
-  const run = (...args) => reg.get("leaves")(message, args);
+  assert.equal(reg.get("leaves"), reg.get("left"));
+  const embed = i => posts[i].embeds[0].toJSON();
+  const run = (...args) => reg.get("left")(message, args);
   await run(userId);
   assert.equal(posts.length, 0);
   message.member.roles.cache.add("admin");
   await run(userId);
-  assert.match(posts[0].content, /26 recorded departures.*\n• <t:26:F>/);
-  assert.equal(posts[0].content.match(/:F>/g).length, 25);
+  assert.match(embed(0).description, /26 recorded departures.*\n\n• <t:26:F>/);
+  assert.equal(embed(0).description.match(/:F>/g).length, 25);
   assert.deepEqual(posts[0].allowedMentions.parse, []);
   await run(`<@!${userId}>`, "2");
-  assert.match(posts[1].content, /<t:1:F>.*\nPage 2\/2/);
+  assert.match(embed(1).description, /<t:1:F>/);
+  assert.match(embed(1).footer.text, /Page 2\/2/);
   await run("<@123456789012345679>");
-  assert.match(posts[2].content, /0 recorded departures/);
+  assert.match(embed(2).description, /0 recorded departures/);
   await run("invalid");
   assert.match(posts[3], /Usage/);
 });

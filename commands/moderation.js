@@ -1,11 +1,11 @@
 // commands/moderation.js
 "use strict";
 
-const { toggleDunce, teamName } = require("../lib/dunce");
+const { dunceLines, toggleDunce, teamName } = require("../lib/dunce");
 
 const { isRunner } = require("../lib/guards");
 
-const { PermissionsBitField } = require("discord.js");
+const { EmbedBuilder, PermissionsBitField } = require("discord.js");
 const { postQueueBoard } = require("./queue");
 const { refreshBotName } = require("../lib/botName");
 const { sendAuditLog } = require("../lib/auditLog");
@@ -47,12 +47,12 @@ const { removeFromOffense } = require("../lib/offense");
 	  state.bannedUsers = state.bannedUsers || new Set();
 
 
-  registry.set("leaves", async (message, args = []) => {
+  registry.set("left", async (message, args = []) => {
     if (!isAdmin(message, config)) return;
     const match = /^(?:<@!?(\d{17,20})>|(\d{17,20}))$/.exec(args[0]);
     const page = Number(args[1] ?? 1);
     if (!match || args.length > 2 || !Number.isSafeInteger(page) || page < 1) {
-      return message.channel.send("Usage: `!leaves @user [page]` or `!leaves <Discord ID> [page]`");
+      return message.channel.send("Usage: `!left @user [page]` or `!left <Discord ID> [page]`");
     }
     const id = match[1] || match[2];
     const events = deps.leaveHistory.forUser(message.guild.id, id);
@@ -64,9 +64,34 @@ const { removeFromOffense } = require("../lib/offense");
       const seconds = Math.floor(e.leftAt / 1000);
       return `• <t:${seconds}:F> (<t:${seconds}:R>)`;
     });
-    const lines = [`<@${id}> (${id}) — **${events.length} recorded departure${events.length === 1 ? "" : "s"}**`, ...dates];
-    if (pages > 1) lines.push(`Page ${page}/${pages}` + (page < pages ? ` · Next: \`!leaves ${id} ${page + 1}\`` : ""));
-    return message.channel.send({ content: lines.join("\n"), allowedMentions: { parse: [] } });
+    const embed = new EmbedBuilder()
+      .setColor(0xed4245)
+      .setTitle("🚪 Server departure history")
+      .setDescription(`<@${id}> (${id}) — **${events.length} recorded departure${events.length === 1 ? "" : "s"}**` + (dates.length ? "\n\n" + dates.join("\n") : ""))
+      .setFooter({ text: "Includes kicks and bans" });
+    if (pages > 1) embed.setFooter({ text: `Includes kicks and bans · Page ${page}/${pages}` +
+      (page < pages ? ` · Next: !left ${id} ${page + 1}` : "") });
+    return message.channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+  });
+  registry.set("leaves", registry.get("left"));
+
+  registry.set("dunces", async (message, args = []) => {
+    if (!isAdmin(message, config)) return;
+    const page = Number(args[0] ?? 1);
+    const lines = dunceLines(elo.db, message.guild);
+    const size = 10;
+    const pages = Math.max(1, Math.ceil(lines.length / size));
+    if (args.length > 1 || !Number.isSafeInteger(page) || page < 1 || page > pages) {
+      return message.channel.send(`Usage: \`!dunces [page]\` (1–${pages})`);
+    }
+    const start = (page - 1) * size;
+    const embed = new EmbedBuilder()
+      .setColor(0xff9e51)
+      .setTitle(`Current dunces (${lines.length})`)
+      .setDescription(lines.slice(start, start + size).join("\n") || "Nobody is wearing the cap.");
+    if (pages > 1) embed.setFooter({ text: `Page ${page}/${pages}` +
+      (page < pages ? ` · Next: !dunces ${page + 1}` : "") });
+    return message.channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
   });
 
   registry.set("dunce", async (message, args = []) => {
