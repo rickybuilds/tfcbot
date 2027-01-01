@@ -64,3 +64,32 @@ test("audit pagination matches live posts, ignores unrelated authors and resumes
   assert.equal(read()[1].leftAt, 1234000);
   assert.equal(posts.length, 2);
 });
+
+test("admin leaves accepts raw IDs and mentions without a member lookup and pages by guild", async t => {
+  const { file } = fixture(t);
+  const leaveHistory = createHistory(file);
+  const userId = "123456789012345678";
+  for (let i = 1; i <= 26; i++) leaveHistory.record({ guildId: "g", userId, leftAt: i * 1000 });
+  leaveHistory.record({ guildId: "another", userId, leftAt: 27000 });
+  const reg = new Map();
+  require("../commands/moderation").register(reg, {
+    leaveHistory, state: {}, config: { roles: { admin: "admin" } },
+  });
+  const posts = [];
+  const message = { guild: { id: "g" }, member: { roles: { cache: new Set() } },
+    channel: { send: payload => posts.push(payload) } };
+  const run = (...args) => reg.get("leaves")(message, args);
+  await run(userId);
+  assert.equal(posts.length, 0);
+  message.member.roles.cache.add("admin");
+  await run(userId);
+  assert.match(posts[0].content, /26 recorded departures.*\n• <t:26:F>/);
+  assert.equal(posts[0].content.match(/:F>/g).length, 25);
+  assert.deepEqual(posts[0].allowedMentions.parse, []);
+  await run(`<@!${userId}>`, "2");
+  assert.match(posts[1].content, /<t:1:F>.*\nPage 2\/2/);
+  await run("<@123456789012345679>");
+  assert.match(posts[2].content, /0 recorded departures/);
+  await run("invalid");
+  assert.match(posts[3], /Usage/);
+});

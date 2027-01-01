@@ -47,6 +47,28 @@ const { removeFromOffense } = require("../lib/offense");
 	  state.bannedUsers = state.bannedUsers || new Set();
 
 
+  registry.set("leaves", async (message, args = []) => {
+    if (!isAdmin(message, config)) return;
+    const match = /^(?:<@!?(\d{17,20})>|(\d{17,20}))$/.exec(args[0]);
+    const page = Number(args[1] ?? 1);
+    if (!match || args.length > 2 || !Number.isSafeInteger(page) || page < 1) {
+      return message.channel.send("Usage: `!leaves @user [page]` or `!leaves <Discord ID> [page]`");
+    }
+    const id = match[1] || match[2];
+    const events = deps.leaveHistory.forUser(message.guild.id, id);
+    const size = 25;
+    const pages = Math.max(1, Math.ceil(events.length / size));
+    if (page > pages) return message.channel.send(`Please choose a page from 1 to ${pages}.`);
+    const start = (page - 1) * size;
+    const dates = events.slice(start, start + size).map(e => {
+      const seconds = Math.floor(e.leftAt / 1000);
+      return `• <t:${seconds}:F> (<t:${seconds}:R>)`;
+    });
+    const lines = [`<@${id}> (${id}) — **${events.length} recorded departure${events.length === 1 ? "" : "s"}**`, ...dates];
+    if (pages > 1) lines.push(`Page ${page}/${pages}` + (page < pages ? ` · Next: \`!leaves ${id} ${page + 1}\`` : ""));
+    return message.channel.send({ content: lines.join("\n"), allowedMentions: { parse: [] } });
+  });
+
   registry.set("dunce", async (message, args = []) => {
     if (!isAdmin(message, config)) return;
     const id = /^<@!?(\d+)>$/.exec(args[0])?.[1];
