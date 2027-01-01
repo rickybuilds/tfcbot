@@ -753,13 +753,15 @@ async function panel(client, op, page = 1) {
     if (!["private", "rolledback"].includes(campaign().status) || fs.existsSync(path + "active"))
       return { content: "Release already started. Use !release2026 status." };
     await announcementChannel(client);
+    const started = Date.now();
     await control("stage");
+    const seconds = Math.round((Date.now() - started) / 1000);
     const report = ready();
     await announcementChannel(client);
     if (!closed() || !/^[a-f0-9]{64}$/.test(report.digest)) throw Error("Invalid candidate");
     digest = report.digest;
     detail =
-      "\nVerified backup, build and archive " +
+      "\nPrepared in " + Math.floor(seconds / 60) + "m " + seconds % 60 + "s. Verified imports, build and archive " +
       report.revision.slice(0, 10) +
       " · " +
       report.games +
@@ -891,7 +893,7 @@ function register(reg, client) {
         pending.clear();
         busy = true;
         try {
-          const progress = await m.reply("Preparing the final 2026 backup, player cards and archive. Wrapped stays private until you confirm.");
+          const progress = await m.reply("Reading 2026 stats and preparing player cards and the final archive. Wrapped stays private until you confirm.");
           const panelData = await panel(client, op);
           if (panelData.components && (!closed() || !previewer(m, m.author.id))) {
             pending.clear();
