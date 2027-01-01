@@ -355,6 +355,7 @@ async function downloadAndUploadLogs({ filenames, matchId, map, minKb, extra, se
 
 /* -------------------------------------------------------------------------- */
 module.exports = {
+  sftpConnect,
   downloadLogs,
   uploadToHampalyzer,
   uploadToTFCStats,

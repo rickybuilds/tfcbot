@@ -15,11 +15,11 @@ function hasMatchingResult(text, evt) {
   });
 }
 
-function createCompletionHandler({ client, matchesStore, logsChannelId, manager }) {
+function createCompletionHandler({ client, matchesStore, logsChannelId, manager, transfer = downloadAndUploadLogs }) {
   return async function completeOneVOne(evt, match) {
     const reservation = match.reservation;
     const matchId = reservation.id;
-    const result = await downloadAndUploadLogs({
+    const result = await transfer({
       filenames: reservation.logFiles || [],
       matchId,
       map: evt.map,
@@ -36,7 +36,8 @@ function createCompletionHandler({ client, matchesStore, logsChannelId, manager 
     matchesStore.db.prepare(`UPDATE matches SET hampalyzer_url=?, tfcstats_url=?, status='completed', processed_at=? WHERE match_id=?`)
       .run(hampalyzerUrl, tfcstatsUrl, Math.floor(Date.now() / 1000), matchId);
     matchesStore.db.prepare(`UPDATE one_v_one_matches SET winner_steam_id=?, loser_steam_id=?,
-      winner_score=?, loser_score=?, duration_seconds=?, status='completed', completed_at=? WHERE match_id=?`)
+      winner_score=?, loser_score=?, duration_seconds=?, status='completed', cancelled_at=NULL, cancellation_reason=NULL,
+      completed_at=? WHERE match_id=?`)
       .run(evt.winner, evt.loser, evt.winner_score, evt.loser_score, evt.duration, Date.now(), matchId);
     const [p1Discord, p2Discord] = reservation.playerDiscordIds;
     const [p1Steam, p2Steam] = reservation.playerSteamIds;
@@ -52,7 +53,8 @@ function createCompletionHandler({ client, matchesStore, logsChannelId, manager 
       hampalyzer: { url: hampalyzerUrl }, tfcstats: { url: tfcstatsUrl }, zipPath: null,
     });
     console.log(`[1v1] Discord recap sent id=${matchId}`);
-    const cleanup = await manager.restoreAndComplete(match.serverIp, reservation);
+    // Offline recovery must never issue RCON commands to a reused server.
+    const cleanup = await manager?.restoreAndComplete(match.serverIp, reservation);
     return { matchId, hampalyzerUrl, tfcstatsUrl, cleanup };
   };
 }

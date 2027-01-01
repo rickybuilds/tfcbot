@@ -309,6 +309,7 @@ class DuelManager {
     const entry = this.reservationFromSource(evt);
     if (!entry) return false;
     const [serverIp, reservation] = entry;
+    if (["finishing", "processing_failed"].includes(reservation.status)) return true;
     const steam = String(evt.steamid || "").toUpperCase();
     if (steam && !(reservation.playerSteamIds || []).map(String).map(s => s.toUpperCase()).includes(steam)) return true;
     if (evt.type === "one_v_one_player_join" || evt.type === "one_v_one_player_reconnect") {
@@ -349,6 +350,7 @@ class DuelManager {
     const entry = this.reservationFromSource(evt);
     if (!entry) return false;
     const [serverIp, reservation] = entry;
+    if (["finishing", "processing_failed"].includes(reservation.status)) return true;
     const expected = new Set((reservation.playerSteamIds || []).map(value => String(value).toUpperCase()));
     if (expected.size !== 2) return false;
 

@@ -59,11 +59,14 @@ function createOneVOneSubsystem(deps) {
       return true;
     }
     if (!manager.beginCompletion(match.reservation.id)) { console.warn(`[1v1] duplicate match end ignored id=${match.reservation.id}`); return true; }
+    manager.clearAllTimers(match.reservation.id);
+    manager.updateReservation(match.serverIp, { status: "finishing" });
     try {
       if (completion) await completion(evt, match);
       else if (typeof deps.onOneVOneMatchEnd === "function") await deps.onOneVOneMatchEnd(evt, match);
       else console.log(`[1v1] verified match end reservation=${match.reservation.id}; completion adapter not attached`);
     } catch (error) {
+      manager.updateReservation(match.serverIp, { status: "processing_failed" });
       store?.updateStatus(match.reservation.id, "processing_failed", { cancellation_reason: String(error?.message || error) });
       console.error(`[1v1] completion failed id=${match.reservation.id}; reservation retained for retry`, error);
     } finally { manager.endCompletion(match.reservation.id); }
