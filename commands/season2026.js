@@ -853,6 +853,22 @@ function simulation(id, phase = "ready") {
     components: row(...buttons[phase]),
   };
 }
+async function auditWrappedCommand(message) {
+  const channelId = process.env.AUDIT_CHANNEL_ID;
+  if (!channelId) return;
+  try {
+    const timestamp = Math.floor(Date.now() / 1000);
+    const channel = await message.client.channels.fetch(channelId);
+    if (channel) await channel.send({
+      ...safe,
+      content: "\u{1F4CA} <@" + message.author.id + "> ran `!wrapped` in **" +
+        message.guild.name + "** at <t:" + timestamp + ":T>",
+    });
+  } catch (error) {
+    console.error("[!wrapped audit log] failed:", error.code || error.name);
+  }
+}
+
 function register(reg, client) {
   if (!configured) return;
   const privateCommands = new Map();
@@ -926,6 +942,7 @@ function register(reg, client) {
   reg.set("wrapped", async (m, args) => {
     if (m.guildId !== guild || (reviewOnly && !previewer(m, m.author.id)))
       return;
+    void auditWrappedCommand(m);
     const op = (args[0] || "").toLowerCase();
     if (op === "off" || op === "notify") {
       if (reviewOnly || m.channelId === room)
