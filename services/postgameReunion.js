@@ -21,27 +21,7 @@ function channelIds(env = process.env, read = fs.readFileSync) {
   return ids;
 }
 
-function roster(row) {
-  const extra = JSON.parse(row.offense_ids || "{}");
-  const lists = [JSON.parse(row.blue_ids), JSON.parse(row.red_ids), extra.blue ?? [], extra.red ?? []];
-  if (!lists.every(Array.isArray)) throw new Error("Invalid roster for " + row.match_id);
-  return new Set(lists.flat().map(String));
-}
-
-function eligiblePlayers(db, matchId) {
-  const rows = db.prepare(`SELECT match_id,blue_ids,red_ids,offense_ids FROM matches
-    WHERE match_id=? OR status='in_progress'`).all(matchId);
-  const finished = rows.find(row => row.match_id === matchId);
-  if (!finished) return new Set();
-  const eligible = roster(finished);
-  for (const other of rows) {
-    if (other === finished) continue;
-    for (const id of roster(other)) eligible.delete(id);
-  }
-  return eligible;
-}
-
-function createReunion(client, db, { load = channelIds, wait = delay } = {}) {
+function createReunion(client, db, { isLocked, load = channelIds, wait = delay }) {
   let channels;
   try {
     channels = load().map(id => client.channels.cache.get(id));
@@ -57,8 +37,11 @@ function createReunion(client, db, { load = channelIds, wait = delay } = {}) {
   const sources = new Set([blue.id, red.id]);
   console.log("[reunion] Ready:", blue.id, red.id, "->", destination.id);
 
-  return async function reunite(matchId) {
-    const eligible = eligiblePlayers(db, matchId);
+  return async function reunite(matchId, unlockedIds) {
+    if (!unlockedIds?.length) return;
+    const status = db.prepare("SELECT status FROM matches WHERE match_id=?");
+    if (status.get(matchId)?.status !== "completed") return;
+    const eligible = new Set(unlockedIds.map(String));
     const attendees = [];
     for (const voice of guild.voiceStates.cache.values()) {
       if (!eligible.has(voice.id) || !sources.has(voice.channelId) || voice.member?.user.bot) continue;
@@ -72,8 +55,7 @@ function createReunion(client, db, { load = channelIds, wait = delay } = {}) {
         const member = guild.members.cache.get(id) || await guild.members.fetch(id);
         const current = guild.voiceStates.cache.get(id);
         if (member.user.bot || current?.channelId !== channelId || current.sessionId !== sessionId) continue;
-        // The lineup or another pickup may have changed during the delay or an earlier move.
-        if (!eligiblePlayers(db, matchId).has(id)) continue;
+        if (isLocked(id) || status.get(matchId)?.status !== "completed") continue;
         await member.voice.setChannel(destination.id, "Postgame reunion for " + matchId);
         moved++;
       } catch (err) {

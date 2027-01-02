@@ -541,7 +541,9 @@ startSpeedrunPlayerLinkSync({
         ttlMin: 90,
         recapChannel: recapChannel,   // half + recap
         reportChannel: reportChannel, // !report
-        postgameReunion: require("./services/postgameReunion").createReunion(client, matchesStore.db),
+        onPlayersUnlocked: require("./services/postgameReunion").createReunion(client, matchesStore.db, {
+          isLocked: id => state.lockedPlayers.has(id),
+        }),
       }
     );
 

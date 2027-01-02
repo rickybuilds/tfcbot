@@ -205,12 +205,6 @@ return null;
 /* -------------------------------------------------------------------------- */
 const currentLogFileBySource = new Map();
 
-// Compare server log times to each other, never to the bot's local clock.
-function logTime(evt) {
-  const match = (evt.sourceTime || evt.raw || "").match(/(\d\d)\/(\d\d)\/(\d{4}) - (\d\d):(\d\d):(\d\d)/);
-  return match ? Date.UTC(+match[3], +match[1] - 1, +match[2], +match[4], +match[5], +match[6]) : null;
-}
-
 function updateScorePair(lastScoresBySource, evt) {
   const sourceKey = evt.sourceKey || sourceKeyForSource(evt.from, evt.sourcePort);
   let last = lastScoresBySource.get(sourceKey) || { map: null, blue: null, red: null, ts: 0 };
@@ -225,21 +219,14 @@ function updateScorePair(lastScoresBySource, evt) {
   if (evt.ts - last.ts > 9000) {
     last = { map: last.map, blue: null, red: null, ts: evt.ts };
   }
-  if (/blue/i.test(evt.team)) {
-    last.blue = evt.score;
-    last.blueTime = logTime(evt);
-  }
-  if (/red/i.test(evt.team)) {
-    last.red = evt.score;
-    last.redTime = logTime(evt);
-  }
+  if (/blue/i.test(evt.team)) last.blue = evt.score;
+  if (/red/i.test(evt.team)) last.red = evt.score;
   last.ts = evt.ts;
   lastScoresBySource.set(sourceKey, last);
 
   if (last.blue == null || last.red == null) return null;
   const pair = {
     type: "score_pair",
-    scoreTimes: [last.blueTime, last.redTime],
     map: last.map || "unknown",
     blue: last.blue,
     red: last.red,
@@ -371,7 +358,6 @@ module.exports = {
   serverKeyForSource,
   sourceKeyForSource,
   updateScorePair,
-  logTime,
   isPickupServerKey,
   isTrackingOnlyServerKey,
   shouldWarnBlockedPickupSource,
