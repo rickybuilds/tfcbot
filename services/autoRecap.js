@@ -7,6 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const { downloadAndUploadLogs } = require("./hldsTransfer");
 const { runRconCommand } = require("./rconClient");
+const { logTime } = require("./hldsLogs");
 const { PickupReplayRecorder } = require("./pickupReplayRecorder");
 const { PickupReplayDelivery } = require("./pickupReplayDelivery");
 const {
@@ -44,6 +45,7 @@ function liveSnapshot(a) {
     armedAt: a.t0,
     lastMapSeen: a.lastMapSeen,
     mapStartTime: a.mapStartTime || null,
+    secondHalf: a.secondHalf,
     mapInterrupted: a.mapInterrupted,
     team1Starts: a.team1Starts,
     team1StartsForced: a.team1StartsForced,
@@ -303,6 +305,10 @@ function attachAutoRecap(ctx, options = {}) {
           mapStartTime: legacy ? row.created_at * 1000 : live.mapStartTime,
           mapInterrupted: Boolean(live.mapInterrupted),
           half: halfScores.length,
+          // Older checkpoints have no reload marker. A saved capture after
+          // halftime is evidence of play; halfScores alone is not.
+          secondHalf: live.secondHalf ?? (halfScores.length === 1 && live.liveCaps > 0
+            ? { reloaded: true, live: true } : undefined),
           halfScores,
           liveCaps: live.liveCaps || 0,
           liveScore: live.currentScore || 0,
@@ -819,6 +825,12 @@ try {
       }
 
       a.lastMapSeen = evt.name;
+      if (a.half === 1) {
+        const started = logTime(evt);
+        const firstEnd = a.secondHalf?.firstEnd;
+        if (started && firstEnd && started < firstEnd) return;
+        a.secondHalf = { firstEnd, reloaded: true, started, live: false };
+      }
       a.mapStartTime = Date.now();
       a.mapInterrupted = false;
 
@@ -863,6 +875,14 @@ try {
           writeLiveState(a);
 		}
 
+      return;
+    }
+
+    if (evt.type === "prediction_live_start" && a.half === 1 && a.secondHalf?.reloaded && !a.mapInterrupted) {
+      const time = logTime(evt);
+      if (time && a.secondHalf.started && time < a.secondHalf.started) return;
+      a.secondHalf.live = true;
+      writeLiveState(a);
       return;
     }
 
@@ -948,6 +968,23 @@ const capPlayer = evt.player || "unknown";
 /* -------------------------------------------------------------------------- */
 
     if (evt.type === "score_pair") {
+      if (a.done || a.half >= 2) return;
+      if (a.half === 1) {
+        const second = a.secondHalf;
+        const times = evt.scoreTimes || [];
+        const boundary = Math.max(second?.firstEnd || 0, second?.started || 0);
+        // A queued or replayed score must not count just because half advanced.
+        // Check BOTH team records: a late packet can pair with a fresh one.
+        const stale = times.some(time => time != null && time <= boundary);
+        // Reject restart chatter even if it was logged again with a new timestamp.
+        const timestamped = second?.started && times.length === 2 && times.every(Number.isFinite);
+        const elapsed = timestamped ? Math.min(...times) - boundary : (evt.ts ?? Date.now()) - a.mapStartTime;
+        if (!second?.reloaded || stale || !(elapsed >= 60000) ||
+            !(timestamped || second.live || a.liveCaps > 0)) {
+          console.warn("[autoRecap] Ignoring unverified second-half score for", a.matchId);
+          return;
+        }
+      }
 	  if (a.mapInterrupted) {
 		console.warn(`[autoRecap] ignored score_pair while ${a.matchId} is on an unexpected map`);
 		return;
@@ -982,21 +1019,14 @@ const capPlayer = evt.player || "unknown";
 		  }
 		}
 
-      const completedRound = Math.min((a.half || 0) + 1, 2);
-      if (
-        a.lastAcceptedScorePair?.round === completedRound &&
-        a.lastAcceptedScorePair.blue === blue &&
-        a.lastAcceptedScorePair.red === red &&
-        Date.now() - Number(a.lastAcceptedScorePair.at || 0) < 5000
-      ) {
-        return;
+      const completedRound = (a.half || 0) + 1;
+      if (completedRound === 1) {
+        a.secondHalf = { firstEnd: Math.max(0, ...(evt.scoreTimes || [])), reloaded: false };
       }
-      a.lastScorePair = { signature: `${blue}:${red}:${completedRound}`, at: Date.now() };
 
       // Commit the half before replay/RCON work. This is the authoritative
       // transition and is intentionally synchronous/idempotent in this queue.
 	  a.half = completedRound;
-	  a.lastAcceptedScorePair = { round: completedRound, blue, red, at: Date.now() };
 	  a.halfScores.push({ blue, red });
 	  a.liveCaps = 0;
 	  a.liveScore = 0;
