@@ -417,6 +417,13 @@ if (config.pointGamesEnabled) {
   });
 }
 client.on("interactionCreate", interaction => {
+  if (interaction.customId?.startsWith("steam-primary:")) {
+    steamids.handleInteraction(interaction, deps).catch(async err => {
+      console.error("[steamids] Primary selection failed", err);
+      const method = interaction.deferred || interaction.replied ? "followUp" : "reply";
+      await interaction[method]({ content: "Could not confirm the change. Check !steamids again.", flags: 64 }).catch(() => {});
+    });
+  }
   if (String(interaction.customId || "").startsWith("point-loan:")) {
     require("./predictions/loan").handleInteraction(interaction,predictions).catch(() => console.error("[loans] interaction failure"));
   }
